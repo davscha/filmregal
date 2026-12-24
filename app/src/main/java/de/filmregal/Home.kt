@@ -2,6 +2,7 @@ package de.filmregal
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -34,14 +36,20 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,9 +87,9 @@ object Nav {
     val heroSeed = System.currentTimeMillis()
 }
 
-val Night = Color(0xFF070D17)
-private val Panel = Color(0xFF141E2E)
-private val Soft = Color(0xFFA9B6C8)
+val Night = Color(0xFF050505)
+private val Panel = Color(0xFF1C1C1C)
+private val Soft = Color(0xFFB3B3B3)
 
 /** Alle Titel aus allen Ordnern. null = wird noch gelesen. */
 @Composable
@@ -189,7 +197,7 @@ private fun BottomPill(modifier: Modifier) {
         Row(
             Modifier
                 .clip(CircleShape)
-                .background(Color(0xF21B2738))
+                .background(Color(0xF02A2A2A))
                 .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
                 .padding(6.dp),
         ) {
@@ -208,7 +216,7 @@ private fun BottomPill(modifier: Modifier) {
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    val tint = if (on) MaterialTheme.colorScheme.primary else Soft
+                    val tint = if (on) Color.White else Soft
                     Icon(icon, null, Modifier.size(24.dp), tint = tint)
                     Text(label, fontSize = 12.sp, color = if (on) Color.White else Soft, maxLines = 1)
                 }
@@ -252,10 +260,18 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
         }
     }
 
+    val list = rememberLazyListState()
+    val glow by animateFloatAsState(if (list.firstVisibleItemIndex <= 1) 1f else 0f, label = "Schimmer")
+    if (category == null) Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = glow }.drawBehind {
+            drawRect(Brush.radialGradient(listOf(Color(0xFF56101C), Color.Transparent), center = Offset(size.width, 0f), radius = size.width * 1.15f))
+        }
+    )
+
     category?.let { name ->
         BackHandler { category = null }
         CategoryScreen(d, titles.orEmpty(), Category.all.first { it.label == name }, filter, version + loaded) { category = null }
-    } ?: LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+    } ?: LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 130.dp)) {
         item(key = "top") {
             Row(
                 Modifier.fillMaxWidth().padding(start = edge, end = 8.dp, top = 10.dp),
@@ -312,14 +328,14 @@ private fun Chip(label: String, icon: ImageVector?, on: Boolean, onClick: () -> 
     Row(
         Modifier
             .clip(shape)
-            .background(if (on) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.07f))
+            .background(if (on) Color.White else Color.White.copy(alpha = 0.08f))
             .border(1.dp, Color.White.copy(alpha = if (on) 0f else 0.14f), shape)
             .clickable(onClick = onClick)
             .heightIn(min = 44.dp)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val color = if (on) MaterialTheme.colorScheme.onPrimary else Color.White
+        val color = if (on) Color.Black else Color.White
         icon?.let { Icon(it, null, Modifier.padding(end = 8.dp).size(20.dp), tint = color) }
         Text(label, color = color, fontWeight = FontWeight.Medium)
         if (on) Icon(Icons.Filled.Close, "Auswahl aufheben", Modifier.padding(start = 8.dp).size(18.dp), tint = color)
@@ -352,18 +368,20 @@ private fun Hero(d: Deps, t: Title) {
         )
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.85f), 0.65f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Night.copy(alpha = 0.9f))))
-        Column(Modifier.align(Alignment.BottomStart).padding(20.dp).widthIn(max = 400.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(18.dp).widthIn(max = 300.dp)) {
             TitleLogo(d, t, meta)
             Text(
-                (listOf(if (t.isShow) "Serie" else "Film") + Genres.of(meta.genres).take(3) + listOfNotNull(meta.year)).joinToString("  ·  "),
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(if (t.isShow) "Serie" else "Film") }
+                    (Genres.of(meta.genres).take(3) + listOfNotNull(meta.year)).forEach { append("  ·  $it") }
+                },
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 12.dp, bottom = 14.dp),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PlayButton(d, t, Modifier.weight(1f))
-                MineButton(d, t, meta.title, Modifier.weight(1f))
-            }
+            PlayButton(d, t, Modifier.fillMaxWidth(), if (t.isShow) "Serie abspielen" else "Film abspielen")
+            Spacer(Modifier.height(12.dp))
+            MineButton(d, t, meta.title, Modifier.fillMaxWidth())
         }
     }
 }
@@ -404,20 +422,21 @@ private fun isDark(b: android.graphics.Bitmap?): Boolean {
 }
 
 @Composable
-fun PlayButton(d: Deps, t: Title, modifier: Modifier) {
+fun PlayButton(d: Deps, t: Title, modifier: Modifier, label: String = "Abspielen") {
     val ctx = LocalContext.current
     val start = remember(t, UiRefresh.tick.intValue) { Rows.startVideo(t, d.store.history()) }
     val going = d.store.position(start.path) > 30_000
     Button(
         onClick = { d.playFrom(ctx, t, start) },
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(5.dp),
         contentPadding = PaddingValues(horizontal = 14.dp),
-        modifier = modifier.height(48.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+        modifier = modifier.height(44.dp),
     ) {
         Icon(Icons.Filled.PlayArrow, null)
         Spacer(Modifier.width(6.dp))
         Text(
-            (if (going) "Fortsetzen" else "Abspielen") + if (start is Episode && (going || start != t.queue.first())) " ${start.code}" else "",
+            (if (going) "Fortsetzen" else if (start is Episode && start != t.queue.first()) "Abspielen" else label) + if (start is Episode && (going || start != t.queue.first())) " ${start.code}" else "",
             fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1,
         )
     }
@@ -433,10 +452,10 @@ private fun MineButton(d: Deps, t: Title, name: String, modifier: Modifier) {
     val on = remember(t.key, UiRefresh.tick.intValue) { t.key in d.store.myKeys() }
     FilledTonalButton(
         onClick = { d.store.toggleMine(t, name); UiRefresh.tick.intValue++ },
-        shape = RoundedCornerShape(8.dp),
+        shape = RoundedCornerShape(5.dp),
         contentPadding = PaddingValues(horizontal = 14.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xCC2A3648), contentColor = Color.White),
-        modifier = modifier.height(48.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xB3505050), contentColor = Color.White),
+        modifier = modifier.height(44.dp),
     ) {
         Icon(if (on) Icons.Filled.Check else Icons.Filled.Add, null)
         Spacer(Modifier.width(6.dp))
@@ -494,14 +513,14 @@ fun Poster(d: Deps, t: Title, modifier: Modifier) {
         if (flag != null) Text(
             flag,
             color = Color.White,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                .background(Color.Black.copy(alpha = 0.65f))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
+                .background(MaterialTheme.colorScheme.primary)
+                .padding(horizontal = 9.dp, vertical = 3.dp),
         )
     }
 }
@@ -609,7 +628,7 @@ private fun CategoryPanel(d: Deps, titles: List<Title>, filter: Filter, onPick: 
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose),
     ) {
         LazyColumn(
-            Modifier.fillMaxHeight().width(320.dp).background(Color(0xFF101927)).clickable(enabled = false) {},
+            Modifier.fillMaxHeight().width(320.dp).background(Color(0xFF141414)).clickable(enabled = false) {},
             contentPadding = PaddingValues(vertical = 20.dp),
         ) {
             item {

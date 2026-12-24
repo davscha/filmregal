@@ -40,8 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val Soft = Color(0xFFA9B6C8)
-private val Panel = Color(0xFF141E2E)
+private val Soft = Color(0xFFB3B3B3)
+private val Panel = Color(0xFF1C1C1C)
 
 /** "1 Std. 52 Min." */
 fun fmtDuration(ms: Long): String {
@@ -188,7 +188,7 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
                     item(key = "staffel") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Row(
-                                Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF26334A)).clickable(enabled = seasons.size > 1) { picking = true }
+                                Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0xFF333333)).clickable(enabled = seasons.size > 1) { picking = true }
                                     .padding(start = 16.dp, end = if (seasons.size > 1) 10.dp else 16.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -305,7 +305,7 @@ fun FindScreen(d: Deps, titles: List<Title>, loaded: Int) {
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Leeren") } },
             singleLine = true,
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFF26334A), unfocusedContainerColor = Color(0xFF1D283A),
+                focusedContainerColor = Color(0xFF3A3A3A), unfocusedContainerColor = Color(0xFF2B2B2B),
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
             ),
             modifier = Modifier.fillMaxWidth(),

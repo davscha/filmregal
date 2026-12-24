@@ -152,24 +152,37 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Farben der App: Schwarz, neutrales Grau, Weiß und Rot. */
+val FilmregalColors = darkColorScheme(
+    primary = Color(0xFFE3202B),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF7A1218),
+    onPrimaryContainer = Color.White,
+    secondary = Color(0xFFD0D0D0),
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFF3A3A3A),
+    onSecondaryContainer = Color.White,
+    tertiary = Color(0xFFD0D0D0),
+    onTertiary = Color.Black,
+    background = Color(0xFF0B0B0B),
+    onBackground = Color(0xFFF2F2F2),
+    surface = Color(0xFF181818),
+    onSurface = Color(0xFFF2F2F2),
+    surfaceVariant = Color(0xFF2B2B2B),
+    onSurfaceVariant = Color(0xFFB8B8B8),
+    surfaceTint = Color.Transparent,
+    surfaceContainerLowest = Color(0xFF0B0B0B),
+    surfaceContainerLow = Color(0xFF161616),
+    surfaceContainer = Color(0xFF202020),
+    surfaceContainerHigh = Color(0xFF262626),
+    surfaceContainerHighest = Color(0xFF303030),
+    outline = Color(0xFF7A7A7A),
+    outlineVariant = Color(0xFF3C3C3C),
+    error = Color(0xFFFF8A80),
+)
+
 @Composable
-fun FilmregalTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Color(0xFF5AB0FF),
-            onPrimary = Color(0xFF002A4D),
-            secondaryContainer = Color(0xFF1F4470),
-            onSecondaryContainer = Color.White,
-            background = Color(0xFF0B1626),
-            onBackground = Color(0xFFE6EEF8),
-            surface = Color(0xFF102036),
-            onSurface = Color(0xFFE6EEF8),
-            surfaceVariant = Color(0xFF1A2E4A),
-            onSurfaceVariant = Color(0xFFB8C7DA),
-        ),
-        content = content,
-    )
-}
+fun FilmregalTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = FilmregalColors, content = content)
 
 fun Context.play(items: List<Item>, index: Int, fromStart: Boolean = false) {
     if (items.isEmpty()) return
@@ -1218,12 +1231,12 @@ fun DetailScreen(d: Deps, target: DetailTarget) {
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0x660B1626), Color(0xF20B1626)))
+                Brush.verticalGradient(listOf(Color(0x660B0B0B), Color(0xF20B0B0B)))
             )
         )
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(listOf(Color(0xE60B1626), Color(0x330B1626)))
+                Brush.horizontalGradient(listOf(Color(0xE60B0B0B), Color(0x330B0B0B)))
             )
         )
 

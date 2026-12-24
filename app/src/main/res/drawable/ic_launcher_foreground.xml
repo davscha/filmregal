@@ -10,7 +10,7 @@
         android:pathData="M37,32 h34 a5,5 0 0 1 5,5 v28 a5,5 0 0 1 -5,5 h-34 a5,5 0 0 1 -5,-5 v-28 a5,5 0 0 1 5,-5 z" />
     <!-- Play-Dreieck -->
     <path
-        android:fillColor="#1E6FD9"
+        android:fillColor="#C4141E"
         android:pathData="M48,41 L64,51 L48,61 z" />
     <!-- Regalbrett -->
     <path

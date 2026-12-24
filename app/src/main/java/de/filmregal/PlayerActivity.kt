@@ -54,7 +54,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -172,7 +171,7 @@ class PlayerActivity : ComponentActivity() {
         root.addView(
             ComposeView(this).apply {
                 setContent {
-                    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFF5AB0FF))) { PlayerUi() }
+                    FilmregalTheme { PlayerUi() }
                 }
             },
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT),

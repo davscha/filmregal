@@ -118,6 +118,9 @@ class AnsichtTest {
             shot(s, "4_suche")
             Nav.tab = "mein"
             shot(s, "5_mein")
+            Nav.page = "einstellungen"
+            shot(s, "9_einstellungen")
+            Nav.page = ""
             Nav.classic = true
             shot(s, "6_alt")
             Nav.classic = false

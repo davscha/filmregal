@@ -2,13 +2,16 @@ package de.filmregal
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,6 +20,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -34,6 +39,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -55,9 +61,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -230,7 +240,7 @@ private fun BottomPill(modifier: Modifier) {
 private val wide @Composable get() = LocalConfiguration.current.screenWidthDp >= 600
 private val edge @Composable get() = if (wide) 16.dp else 12.dp
 
-private data class HomeData(val hero: Title?, val resume: List<Resume>, val rows: List<HomeRow>)
+private data class HomeData(val heroes: List<Title>, val resume: List<Resume>, val rows: List<HomeRow>)
 
 @Composable
 private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
@@ -248,16 +258,29 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
             val byPath = HashMap<String, Title>().apply { all.forEach { t -> t.queue.forEach { put(it.path, t) } } }
             val byKey = all.associateBy { it.key }
             HomeData(
-                hero = Rows.hero(all, d.meta::peek, filter, { t -> t.queue.any { d.store.isWatched(it.path) } }, Nav.heroSeed),
+                heroes = Rows.heroes(all, d.meta::peek, filter, { t -> t.queue.any { d.store.isWatched(it.path) } }, Nav.heroSeed),
                 resume = Rows.resume(all, history).filter { filter == Filter.ALL || it.title.isShow == (filter == Filter.SERIES) },
                 rows = Rows.build(
                     all, d.meta::peek, filter, LocalDate.now(),
                     watched = history.filter { it.second.changed > 1 && (it.second.seen || it.second.recent) }
                         .mapNotNull { byPath[it.first] }.distinctBy { it.key },
                     mine = d.store.myKeys().mapNotNull { byKey[it] },
+                    started = history.filter { it.second.seen || it.second.pos > 0 }.mapNotNullTo(HashSet()) { byPath[it.first]?.key },
                 ),
             )
         }
+    }
+
+    // Einmal gewählt, bleiben die Titelbilder stehen, auch wenn weitere Infos eintreffen
+    val chosen = remember { HashMap<Filter, List<Title>>() }
+    val heroes = remember(data, titles) {
+        val fresh = data?.heroes.orEmpty()
+        val now = titles.orEmpty().associateBy { it.key }
+        val kept = chosen[filter]?.mapNotNull { now[it.key] }.orEmpty()
+        // Beim Umschalten zwischen Filmen und Serien ist "data" kurz noch das alte
+        val fits = fresh.all { filter == Filter.ALL || it.isShow == (filter == Filter.SERIES) }
+        if (kept.size >= Rows.HEROES || kept.size >= fresh.size && kept.isNotEmpty()) kept
+        else fresh.also { if (fits) chosen[filter] = it }
     }
 
     val list = rememberLazyListState()
@@ -314,7 +337,7 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
             }
             return@LazyColumn
         }
-        h.hero?.let { t -> item(key = "hero") { Hero(d, t) } }
+        if (heroes.isNotEmpty()) item(key = "hero") { HeroSlider(d, heroes) }
         if (h.resume.isNotEmpty()) item(key = "resume") { ResumeRow(d, h.resume) }
         items(h.rows, key = { it.id }) { row -> PosterRow(d, row) }
     }
@@ -342,46 +365,78 @@ private fun Chip(label: String, icon: ImageVector?, on: Boolean, onClick: () -> 
     }
 }
 
+/** Wischbare Titelbilder; links und rechts schaut das nächste hervor. Läuft von selbst weiter, außer man berührt es. */
+@Composable
+private fun HeroSlider(d: Deps, titles: List<Title>) {
+    val n = titles.size
+    // Viele Runden, damit man in beide Richtungen endlos wischen kann
+    val pager = rememberPagerState(initialPage = if (n > 1) n * 500 else 0) { if (n > 1) n * 1000 else n }
+    val touched by pager.interactionSource.collectIsDraggedAsState()
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(pager.settledPage, touched, n) {
+        if (touched || n < 2) return@LaunchedEffect
+        // Läuft nur, solange die Startseite wirklich zu sehen ist
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(7_500)
+                if (Nav.titles.isEmpty() && Nav.page.isEmpty()) break
+            }
+            pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(700))
+        }
+    }
+    val screen = LocalConfiguration.current
+    val height = if (wide) (screen.screenHeightDp * if (screen.screenWidthDp > screen.screenHeightDp) 0.46f else 0.27f).coerceIn(260f, 400f).dp else 230.dp
+    Column {
+        HorizontalPager(
+            pager,
+            contentPadding = PaddingValues(horizontal = if (wide) 30.dp else 20.dp),
+            pageSpacing = 10.dp,
+            modifier = Modifier.padding(top = 4.dp).height(height),
+        ) { page -> Hero(d, titles[page % n]) }
+        if (n > 1) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) {
+            repeat(n) { i ->
+                val on = pager.currentPage % n == i
+                val w by animateDpAsState(if (on) 22.dp else 8.dp, label = "Punkt")
+                Box(Modifier.padding(horizontal = 4.dp).size(w, 8.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.3f)))
+            }
+        }
+    }
+}
+
 @Composable
 private fun Hero(d: Deps, t: Title) {
     val meta = rememberMeta(d, t)
     val shape = RoundedCornerShape(14.dp)
-    val screen = LocalConfiguration.current
-    // Hochformat: volle Breite. Querformat: so hoch, dass die erste Reihe noch hervorschaut
-    val height = minOf((screen.screenWidthDp * if (wide) 0.56f else 1.05f), screen.screenHeightDp * 0.55f).dp
     Box(
         Modifier
-            .padding(horizontal = edge, vertical = 4.dp)
-            .fillMaxWidth()
-            .height(height)
+            .fillMaxSize()
             .clip(shape)
             .background(Panel)
-            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
-            .clickable { Nav.open(t) },
+            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+            .clickable(onClickLabel = meta.title) { Nav.open(t) },
     ) {
         AsyncImage(
             model = meta.backdrop?.let { TMDB_BACKDROP + it },
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter,
+            alignment = BiasAlignment(0f, -0.5f),
             modifier = Modifier.fillMaxSize(),
         )
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.85f), 0.65f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Night.copy(alpha = 0.9f))))
-        Column(Modifier.align(Alignment.BottomStart).padding(18.dp).widthIn(max = 300.dp)) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Night.copy(alpha = 0.75f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp, vertical = 18.dp).widthIn(max = 420.dp)) {
             TitleLogo(d, t, meta)
             Text(
                 buildAnnotatedString {
                     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(if (t.isShow) "Serie" else "Film") }
-                    (Genres.of(meta.genres).take(3) + listOfNotNull(meta.year)).forEach { append("  ·  $it") }
+                    (listOfNotNull(meta.year) + Genres.of(meta.genres).take(2)).forEach { append("  ·  $it") }
                 },
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(top = 12.dp, bottom = 14.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 10.dp),
             )
-            PlayButton(d, t, Modifier.fillMaxWidth(), if (t.isShow) "Serie abspielen" else "Film abspielen")
-            Spacer(Modifier.height(12.dp))
-            MineButton(d, t, meta.title, Modifier.fillMaxWidth())
         }
     }
 }
@@ -448,22 +503,6 @@ fun Deps.playFrom(ctx: android.content.Context, t: Title, v: Video, fromStart: B
 }
 
 @Composable
-private fun MineButton(d: Deps, t: Title, name: String, modifier: Modifier) {
-    val on = remember(t.key, UiRefresh.tick.intValue) { t.key in d.store.myKeys() }
-    FilledTonalButton(
-        onClick = { d.store.toggleMine(t, name); UiRefresh.tick.intValue++ },
-        shape = RoundedCornerShape(5.dp),
-        contentPadding = PaddingValues(horizontal = 14.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xB3505050), contentColor = Color.White),
-        modifier = modifier.height(44.dp),
-    ) {
-        Icon(if (on) Icons.Filled.Check else Icons.Filled.Add, null)
-        Spacer(Modifier.width(6.dp))
-        Text("Meine Liste", fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
-    }
-}
-
-@Composable
 private fun RowTitle(text: String, onMore: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().let { if (onMore != null) it.clickable(onClick = onMore) else it }.padding(start = edge, end = edge, top = 24.dp, bottom = 10.dp),
@@ -488,6 +527,27 @@ private val posterWidth: Dp @Composable get() {
     return (c.screenWidthDp * share).dp.coerceIn(104.dp, 230.dp)
 }
 
+/** Große Poster: hoch gut 3 nebeneinander, quer gut 4. */
+private val bigPosterWidth: Dp @Composable get() = (posterWidth.value * 1.36f).dp
+
+private val resumeWidth: Dp @Composable get() {
+    val c = LocalConfiguration.current
+    val share = if (!wide) 0.62f else if (c.screenWidthDp > c.screenHeightDp) 0.225f else 0.305f
+    return (c.screenWidthDp * share).dp.coerceIn(200.dp, 340.dp)
+}
+
+/** "Noch 1 Std. 21 Min.", bei Serien mit der Folge davor. */
+fun resumeLabel(v: Video, remaining: Long): String {
+    val min = ((remaining + 59_999) / 60_000).toInt()
+    val rest = when {
+        min <= 0 -> null
+        min < 60 -> "Noch $min Min."
+        min % 60 == 0 -> "Noch ${min / 60} Std."
+        else -> "Noch ${min / 60} Std. ${min % 60} Min."
+    }
+    return listOfNotNull((v as? Episode)?.code, rest).joinToString("  ·  ").ifEmpty { "Weiterschauen" }
+}
+
 /** Kleinste Posterbreite in Rastern (Kategorien, Suche, Meine Liste). */
 val gridPoster: Dp @Composable get() = if (wide) 176.dp else 100.dp
 
@@ -496,7 +556,7 @@ private fun PosterRow(d: Deps, row: HomeRow) {
     Column {
         RowTitle(row.label, if (row.id == "mine") ({ Nav.page = "meine" }) else null)
         LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            items(row.titles, key = { it.key }) { t -> Poster(d, t, Modifier.width(posterWidth)) }
+            items(row.titles, key = { it.key }) { t -> Poster(d, t, Modifier.width(if (row.big) bigPosterWidth else posterWidth)) }
         }
     }
 }
@@ -560,31 +620,34 @@ private fun ResumeRow(d: Deps, list: List<Resume>) {
             items(list, key = { it.title.key }) { r ->
                 val meta = rememberMeta(d, r.title)
                 var menu by remember { mutableStateOf(false) }
+                val (progress) = progressOf(d, r.video.path)
                 // Antippen spielt weiter, lange drücken öffnet das Menü
-                Box(
+                Column(
                     Modifier
-                        .width(posterWidth)
-                        .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Panel)
+                        .width(resumeWidth)
+                        .clip(RoundedCornerShape(8.dp))
                         .combinedClickable(
                             onClickLabel = "${meta.title} fortsetzen",
                             onLongClickLabel = "Mehr zu ${meta.title}",
                             onLongClick = { menu = true },
                         ) { d.playFrom(ctx, r.title, r.video) },
                 ) {
-                    PosterImage(meta)
-                    Box(
-                        Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.5.dp, Color.White, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White) }
-                    (r.video as? Episode)?.let {
-                        Text(
-                            it.code, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 10.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Panel), contentAlignment = Alignment.Center) {
+                        AsyncImage(
+                            model = meta.backdrop?.let { TMDB_BACKDROP + it } ?: meta.poster?.let { TMDB_IMG + it },
+                            contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
                         )
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.5.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White) }
+                        if (progress > 0f) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
                     }
-                    ProgressLine(progressOf(d, r.video.path).first, Modifier.align(Alignment.BottomCenter))
+                    Text(
+                        remember(r, progress) { resumeLabel(r.video, d.store.remaining(r.video.path)) },
+                        color = Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp),
+                    )
+                    Text(meta.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Infos anzeigen") }, onClick = {
                             menu = false

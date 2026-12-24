@@ -149,6 +149,9 @@ class Store(private val db: Db) {
         return if (p.len > 0) (p.pos.toFloat() / p.len).coerceIn(0f, 1f) else 0f
     }
 
+    /** Restzeit in Millisekunden, 0 = noch nicht angefangen. */
+    fun remaining(path: String): Long = get(path)?.let { if (it.pos > 0) it.len - it.pos else 0L }?.coerceAtLeast(0) ?: 0L
+
     fun isWatched(path: String) = get(path)?.seen == true
 
     fun setWatched(path: String, watched: Boolean) = change(path) {

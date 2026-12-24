@@ -72,13 +72,16 @@ enum class Filter { ALL, FILMS, SERIES }
 /** Etwas zum Weiterschauen: der Titel und das Video, mit dem es weitergeht. */
 data class Resume(val title: Title, val video: Video)
 
-data class HomeRow(val id: String, val label: String, val titles: List<Title>)
+/** [big] = große Poster, damit nicht jede Reihe gleich aussieht. */
+data class HomeRow(val id: String, val label: String, val titles: List<Title>, val big: Boolean = false)
 
 /** Stellt die Reihen der Startseite zusammen. Auswahl und Reihenfolge wechseln täglich, bleiben aber den Tag über gleich. */
 object Rows {
     private const val MIN = 4
-    private const val MAX = 30
+    /** Bewusst nur ein Ausschnitt: Morgen sind andere Titel dran, das ganze Archiv steht in den Kategorien. */
+    private const val MAX = 20
     private const val ROWS = 18
+    const val HEROES = 8
 
     /** Mischungen aus zwei Genres, damit nicht immer dieselben Reihen erscheinen. */
     private val mixes = listOf(
@@ -102,6 +105,7 @@ object Rows {
         day: LocalDate,
         watched: List<Title> = emptyList(),
         mine: List<Title> = emptyList(),
+        started: Set<String> = emptySet(),
     ): List<HomeRow> {
         val pool = titles.filter { filter == Filter.ALL || it.isShow == (filter == Filter.SERIES) }
         val metas = pool.associate { it.key to meta(it) }
@@ -119,6 +123,8 @@ object Rows {
 
         val poolKeys = pool.mapTo(HashSet()) { it.key }
         val fixed = mutableListOf<HomeRow?>()
+        // Überraschung des Tages: Titel, die noch nie gestartet wurden
+        fixed += row("treasure", "Schätze aus deinem Regal", pool.filter { it.key !in started })?.copy(big = true)
         fixed += row("mine", "Meine Liste", mine.filter { it.key in poolKeys }, keepOrder = true, min = 1)
         fixed += row("new", "Neu hinzugefügt", pool.filter { it.added > 0 }.sortedByDescending { it.added }, keepOrder = true, min = 1)
         if (day.monthValue == 12 || day.dayOfYear <= 6) {
@@ -145,7 +151,8 @@ object Rows {
         val rows = fixed.filterNotNull().toMutableList()
         for (make in rest.shuffled(random)) {
             if (rows.size >= ROWS) break
-            make()?.let { rows += it }
+            // Jede vierte Reihe mit großen Postern
+            make()?.let { rows += it.copy(big = rows.size % 4 == 0) }
         }
         // Kaum Infos vorhanden: Damit trotzdem alles erreichbar ist
         if (rows.size < 3 && pool.isNotEmpty()) row("all", "Alle Titel", pool, min = 1)?.let { rows += it }
@@ -169,13 +176,15 @@ object Rows {
         }.sortedByDescending { it.second }.take(24).map { it.first }
     }
 
-    /** Titelbild: etwas mit Hintergrund und Beschreibung, bevorzugt noch nicht gesehen. */
-    fun hero(titles: List<Title>, meta: (Title) -> Meta?, filter: Filter, seen: (Title) -> Boolean, seed: Long): Title? {
+    /** Slider: Titel mit Hintergrund und Beschreibung, bevorzugt noch nicht gesehen. */
+    fun heroes(titles: List<Title>, meta: (Title) -> Meta?, filter: Filter, seen: (Title) -> Boolean, seed: Long): List<Title> {
         val pool = titles.filter { (filter == Filter.ALL || it.isShow == (filter == Filter.SERIES)) && meta(it).let { m -> m?.backdrop != null && m.overview != null } }
-        val fresh = pool.filterNot(seen).ifEmpty { pool }
-        val good = fresh.filter { (meta(it)?.rating ?: 0.0) >= 6.0 }.ifEmpty { fresh }
-        // Jeder Titel zieht sein eigenes Los: So springt das Bild nicht um, wenn weitere Infos eintreffen
-        return good.maxByOrNull { Random(seed xor it.key.hashCode().toLong()).nextInt() }
+        // Jeder Titel zieht sein eigenes Los; Ungesehenes und gut Bewertetes kommt zuerst dran
+        return pool.sortedWith(
+            compareBy<Title> { seen(it) }
+                .thenBy { (meta(it)?.rating ?: 0.0) < 6.0 }
+                .thenBy { Random(seed xor it.key.hashCode().toLong()).nextInt() }
+        ).take(HEROES)
     }
 
     /**

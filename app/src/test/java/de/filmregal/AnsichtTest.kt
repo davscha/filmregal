@@ -7,6 +7,8 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import coil.Coil
@@ -109,6 +111,8 @@ class AnsichtTest {
 
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             shot(s, "1_start")
+            rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performTouchInput { swipeUp() }
+            shot(s, "1b_start_unten")
             Nav.open(find("Der letzte Leuchtturm"))
             shot(s, "2_serie")
             Nav.titles.clear()

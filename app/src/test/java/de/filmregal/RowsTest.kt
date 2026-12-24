@@ -23,8 +23,9 @@ class RowsTest {
         assertEquals(build(day), build(day))
         assertTrue(build(day) != build(day.plusDays(1)))
         val rows = build(day)
-        assertEquals(listOf("mine", "new"), rows.take(2).map { it.id })
-        assertEquals("F60", rows[1].titles.first().name)
+        assertEquals(listOf("treasure", "mine", "new"), rows.take(3).map { it.id })
+        assertTrue(rows[0].big && rows.any { !it.big } && rows.all { it.titles.size <= 20 })
+        assertEquals("F60", rows[2].titles.first().name)
         assertTrue(rows.any { it.label.startsWith("Weil du") })
         assertEquals(rows.size, rows.map { it.id }.toSet().size)
         rows.forEach { r -> assertEquals(r.titles.size, r.titles.map { it.key }.toSet().size) }
@@ -45,6 +46,29 @@ class RowsTest {
         // Fertiger Film und gelöschte Datei erscheinen nicht
         assertTrue(Rows.resume(alle, listOf("Prime/F1.mp4" to p(9, seen = true), "Prime/weg.mp4" to p(8, recent = true))).isEmpty())
         assertEquals(b, Rows.startVideo(serie, listOf(a to p(1, seen = true))).path)
+    }
+
+    @Test
+    fun schaetzeSindNieGestartet() {
+        val started = filme.take(30).mapTo(HashSet()) { it.key }
+        val row = Rows.build(filme, { metas[it.key] }, Filter.ALL, day, started = started).first { it.id == "treasure" }
+        assertTrue(row.titles.none { it.key in started })
+    }
+
+    @Test
+    fun sliderZeigtUngeseheneZuerst() {
+        val seen = filme.take(55).mapTo(HashSet()) { it.key }
+        val h = Rows.heroes(filme, { metas[it.key] }, Filter.ALL, { it.key in seen }, 7L)
+        assertEquals(8, h.map { it.key }.toSet().size)
+        assertTrue(h.take(5).none { it.key in seen })
+        assertTrue(Rows.heroes(filme, { metas[it.key] }, Filter.SERIES, { false }, 7L).isEmpty())
+    }
+
+    @Test
+    fun restzeit() {
+        assertEquals("Noch 1 Std. 21 Min.", resumeLabel(filme[0].video, 81 * 60_000L))
+        assertEquals("Noch 16 Min.", resumeLabel(filme[0].video, 16 * 60_000L))
+        assertTrue(resumeLabel(folge(1, 2), 0).isNotBlank())
     }
 
     @Test

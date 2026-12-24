@@ -9,6 +9,7 @@ Eigener Film- und Serien-Player für Android-Tablets mit Ordner-Bibliotheken wie
 - **AV1** über den Hardware-Decoder (libVLC), dazu MKV, DTS, AC3 und alle gängigen Untertitel.
 - **Weiterschauen**, Fortschrittsbalken und „gesehen“-Haken.
 - **Wiedergabelisten:** In einer Bibliothek lange auf einen Film tippen, auf einen Ordner sogar für eine ganze Staffel.
+- **Backup und Abgleich:** Infos, Fortschritt, Listen, Poster und Hintergründe liegen auf dem Gerät und zusätzlich im Ordner `!info` auf der Festplatte. Mehrere Geräte bleiben so auf demselben Stand. Einschalten unter *Einstellungen → Schreibtest*; der Benutzer braucht dafür Schreibrechte. Passwort und TMDB-Schlüssel werden nicht mitgesichert.
 - **Direkt vom NAS** per SMB2/3 (FritzBox: FRITZ.NAS).
 
 ## Installieren

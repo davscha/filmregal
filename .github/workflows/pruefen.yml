@@ -41,14 +41,11 @@ jobs:
           [davscha78]
             path = /srv/nas
             force user = $USER
-            read only = yes
-            write list = sammira
-            valid users = sammira nurlesen
+            read only = no
+            valid users = sammira
           EOF
-          for u in sammira nurlesen; do
-            sudo useradd -M "$u"
-            printf 'geheim\ngeheim\n' | sudo smbpasswd -s -a "$u"
-          done
+          sudo useradd -M sammira
+          printf 'geheim\ngeheim\n' | sudo smbpasswd -s -a sammira
           sudo systemctl restart smbd
 
       - name: Tests und Bau

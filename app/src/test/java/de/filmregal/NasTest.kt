@@ -95,11 +95,26 @@ class NasTest {
         assertEquals(filme, disk.walk().filter { it.isFile && it.extension == "mp4" }.associate { it.path to it.readText() })
     }
 
+    /** Das Verfahren, das die FritzBox 7362 SL braucht. */
+    @Test
+    fun schreibenMitAltemAnmeldeverfahren() = runBlocking {
+        Nas.working = 3
+        var text = ""
+        Device(ctx, "alt").engine.writeTest(cfg) { text = it }
+        println(text)
+        assertTrue(text.contains("wieder gelöscht"))
+        assertEquals(3, Nas.working)
+    }
+
     @Test
     fun ohneSchreibrechtKommtEineVerstaendlicheMeldung() {
-        val nurLesen = cfg.copy(user = "nurlesen")
-        val e = runCatching { runBlocking { Device(ctx, "ro").engine.writeTest(nurLesen) {} } }.exceptionOrNull()
+        disk.setWritable(false)
+        val e = try {
+            runCatching { runBlocking { Device(ctx, "ro").engine.writeTest(cfg) {} } }.exceptionOrNull()
+        } finally {
+            disk.setWritable(true)
+        }
         println(e)
-        assertTrue(BackupEngine.explain(e as Exception, nurLesen).contains("nicht schreiben"))
+        assertTrue(BackupEngine.explain(e as Exception, cfg).contains("nicht schreiben"))
     }
 }

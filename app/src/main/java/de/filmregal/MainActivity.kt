@@ -133,9 +133,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val d = Deps.get(this)
+        @Suppress("DEPRECATION")
+        run {
+            window.statusBarColor = android.graphics.Color.BLACK
+            window.navigationBarColor = android.graphics.Color.BLACK
+        }
         setContent {
             FilmregalTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(d) }
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { if (Nav.classic) App(d) else NewApp(d) }
             }
         }
     }
@@ -264,6 +269,7 @@ fun Sidebar(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
+        NavItem("Neue Ansicht", Icons.AutoMirrored.Filled.ArrowBack, false) { Nav.classic = false }
         NavItem("Weiterschauen", Icons.Filled.History, screen == "continue") { onSelect("continue") }
         NavItem("Suche", Icons.Filled.Search, screen == "search") { onSelect("search") }
 
@@ -825,44 +831,49 @@ fun ShowEpisodes(
     }
     }
 
-    actions?.let { e ->
-        val watched = d.store.isWatched(e.path)
-        AlertDialog(
-            onDismissRequest = { actions = null },
-            title = { Text("Folge ${e.code}") },
-            text = {
-                Column {
-                    TextButton(onClick = { actions = null; onAdd("Folge ${e.code}", listOf(e)) }) {
-                        Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Zur Wiedergabeliste hinzufügen")
-                    }
-                    TextButton(onClick = {
-                        actions = null
-                        d.store.setWatched(e.path, !watched)
-                        UiRefresh.tick.intValue++
-                    }) {
-                        Icon(Icons.Filled.Check, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (watched) "Als ungesehen markieren" else "Als gesehen markieren")
-                    }
-                    TextButton(onClick = {
-                        actions = null
-                        ctx.play(all.map { d.itemFor(it) }, all.indexOfFirst { it.path == e.path }.coerceAtLeast(0), fromStart = true)
-                    }) {
-                        Icon(Icons.Filled.Replay, null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Von Anfang abspielen")
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { actions = null }) { Text("Schließen") } },
-        )
-    }
+    actions?.let { e -> EpisodeActions(d, e, all, onAdd) { actions = null } }
 
     if (picking) {
         SeasonPicker(s.seasons.keys.sorted(), season, onPick = { onSeason(it); picking = false }) { picking = false }
     }
+}
+
+/** Was man mit einer Folge machen kann (langer Tipp). */
+@Composable
+fun EpisodeActions(d: Deps, e: Episode, all: List<Video>, onAdd: (String, List<Video>) -> Unit, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val watched = d.store.isWatched(e.path)
+    AlertDialog(
+        onDismissRequest = { onClose() },
+        title = { Text("Folge ${e.code}") },
+        text = {
+            Column {
+                TextButton(onClick = { onClose(); onAdd("Folge ${e.code}", listOf(e)) }) {
+                    Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Zur Wiedergabeliste hinzufügen")
+                }
+                TextButton(onClick = {
+                    onClose()
+                    d.store.setWatched(e.path, !watched)
+                    UiRefresh.tick.intValue++
+                }) {
+                    Icon(Icons.Filled.Check, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (watched) "Als ungesehen markieren" else "Als gesehen markieren")
+                }
+                TextButton(onClick = {
+                    onClose()
+                    ctx.play(all.map { d.itemFor(it) }, all.indexOfFirst { it.path == e.path }.coerceAtLeast(0), fromStart = true)
+                }) {
+                    Icon(Icons.Filled.Replay, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Von Anfang abspielen")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onClose() }) { Text("Schließen") } },
+    )
 }
 
 /** Auswahl wie bei Netflix: abgedunkelter Bildschirm, Staffeln mittig, gewählte groß und fett, unten ein X. */
@@ -1117,7 +1128,7 @@ data class DetailInfo(
     val genres: String? = null,
 )
 
-private fun ratingText(r: Double?) = r?.let { "★ " + "%.1f".format(it) }
+fun ratingText(r: Double?) = r?.let { "★ " + "%.1f".format(it) }
 
 fun peekDetail(d: Deps, v: Video): DetailInfo = when (v) {
     is Movie -> {
@@ -1424,6 +1435,7 @@ fun openPerson(p: Person) {
     AppNav.person = p
     AppNav.screen = "search"
     DetailNav.current = null
+    Nav.openSearch()
 }
 
 @Composable

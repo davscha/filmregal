@@ -269,8 +269,24 @@ object Backup {
         }
     }
 
-    private suspend fun checkFiles(d: Deps, cfg: NasConfig) {
-        val changed = withContext(Dispatchers.IO) { d.libraries.check(cfg, maxAge = 15 * 60_000L) { status = it } }
+    /** Auf Knopfdruck: sofort alle Ordner mit der Festplatte vergleichen. */
+    fun refresh(d: Deps, onDone: (String) -> Unit) = launch(d) { cfg ->
+        val before = d.libraries.all().videos.mapTo(HashSet()) { it.path }
+        try {
+            checkFiles(d, cfg, maxAge = 0)
+        } catch (e: java.io.IOException) {
+            onDone("Festplatte nicht erreichbar")
+            throw e
+        }
+        val now = d.libraries.all().videos.mapTo(HashSet()) { it.path }
+        val added = (now - before).size
+        val gone = (before - now).size
+        onDone(if (added + gone == 0) "Alles aktuell" else "$added neu, $gone nicht mehr vorhanden")
+        if (enabled(d)) sync(d, cfg) else status = null
+    }
+
+    private suspend fun checkFiles(d: Deps, cfg: NasConfig, maxAge: Long = 15 * 60_000L) {
+        val changed = withContext(Dispatchers.IO) { d.libraries.check(cfg, maxAge) { status = it } }
         d.settings.smbVariant = Nas.working
         if (changed) LibraryVersion.tick.intValue++
     }

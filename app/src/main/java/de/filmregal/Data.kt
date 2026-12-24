@@ -172,6 +172,22 @@ class Store(private val db: Db) {
 
     fun removeRecent(path: String) = change(path) { it.copy(recent = false) }
 
+    /** Alles Gesehene und Angefangene, zuletzt Angesehenes zuerst. Übernommenes ohne Zeitangabe steht hinten. */
+    fun history(): List<Pair<String, Progress>> = synchronized(progress) { progress.entries.map { it.key to it.value } }
+        .sortedWith(compareByDescending<Pair<String, Progress>> { it.second.changed }.thenByDescending { it.first })
+
+    // --- Meine Liste ---
+    private fun mine() = db.readLists(Db.MINE).firstOrNull() ?: Playlist("Meine Liste", emptyList())
+
+    /** Schlüssel der gemerkten Titel ([Title.key]), zuletzt gemerkte zuerst. */
+    fun myKeys(): List<String> = mine().items.map { it.path }
+
+    fun toggleMine(t: Title, name: String) {
+        val list = mine()
+        val without = list.items.filter { it.path != t.key }
+        db.putList(Db.MINE, list.copy(items = if (without.size < list.items.size) without else listOf(Item(t.key, name)) + without))
+    }
+
     // --- Wiedergabelisten ---
     fun playlists(): List<Playlist> = db.readLists(Db.PLAYLIST)
 

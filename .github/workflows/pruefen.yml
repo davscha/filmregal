@@ -54,3 +54,7 @@ jobs:
       - name: Testergebnis zeigen
         if: always()
         run: python3 -c "import glob,re;[print(open(f).read()[:12000]) for f in glob.glob('app/build/test-results/**/*.xml',recursive=True)]"
+
+      - name: Ansichten zeigen
+        if: always()
+        run: for f in app/build/ansichten/*.jpg; do echo "BILD $(basename $f) $(base64 -w0 $f)"; done

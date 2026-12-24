@@ -39,7 +39,7 @@ class Db(context: Context, name: String = "filmregal.db") : SQLiteOpenHelper(con
             "CREATE TABLE fortschritt (path TEXT PRIMARY KEY, title TEXT, pos INTEGER NOT NULL, len INTEGER NOT NULL, " +
                 "seen INTEGER NOT NULL, recent INTEGER NOT NULL, changed INTEGER NOT NULL)"
         )
-        // art: "wiedergabe" = Wiedergabeliste; Sammlungen und "Meine Liste" kommen später dazu
+        // art: "wiedergabe" = Wiedergabeliste; "meine" = Meine Liste; Sammlungen kommen später dazu
         db.execSQL(
             "CREATE TABLE liste (id TEXT PRIMARY KEY, art TEXT NOT NULL, name TEXT NOT NULL, items TEXT NOT NULL, " +
                 "created INTEGER NOT NULL, deleted INTEGER NOT NULL, changed INTEGER NOT NULL)"
@@ -272,6 +272,7 @@ class Db(context: Context, name: String = "filmregal.db") : SQLiteOpenHelper(con
     companion object {
         const val VERSION = 1
         const val PLAYLIST = "wiedergabe"
+        const val MINE = "meine"
         private const val RESET = "metaReset"
         val SAFE_NAME = Regex("[A-Za-z0-9_-]+\\.(jpg|jpeg|png|webp)")
 

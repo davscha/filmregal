@@ -1,0 +1,693 @@
+package de.filmregal
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+/** Wo man in der neuen Oberfläche gerade ist. */
+object Nav {
+    /** Die bisherige Ansicht – daraus wird später der Admin-Bereich. */
+    var classic by mutableStateOf(false)
+    var tab by mutableStateOf("start")
+
+    /** Seite über den Reitern: "einstellungen", "listen", "meine", "gesehen" oder leer. */
+    var page by mutableStateOf("")
+
+    /** Offene Titelseiten; von einer Titelseite kommt man zur nächsten und mit Zurück wieder hierher. */
+    val titles = mutableStateListOf<Title>()
+
+    fun open(t: Title) {
+        if (titles.lastOrNull()?.key != t.key) titles.add(t)
+    }
+
+    fun openSearch() {
+        tab = "suche"
+        page = ""
+        titles.clear()
+    }
+
+    /** Je Start der App ein anderes Titelbild. */
+    val heroSeed = System.currentTimeMillis()
+}
+
+val Night = Color(0xFF070D17)
+private val Panel = Color(0xFF141E2E)
+private val Soft = Color(0xFFA9B6C8)
+
+/** Alle Titel aus allen Ordnern. null = wird noch gelesen. */
+@Composable
+fun rememberTitles(d: Deps): List<Title>? {
+    val version = LibraryVersion.tick.intValue
+    return produceState<List<Title>?>(null, version) {
+        value = withContext(Dispatchers.Default) { d.libraries.all().titles() }
+    }.value
+}
+
+@Composable
+fun rememberMeta(d: Deps, t: Title): Meta {
+    val version = MetaVersion.tick.intValue
+    val fallback = remember(t.key) { Meta(t.name, null, null, t.year) }
+    return produceState(d.meta.peek(t) ?: fallback, t.key, version) { value = d.meta.load(t) }.value
+}
+
+@Composable
+fun NewApp(d: Deps) {
+    var configured by remember { mutableStateOf(d.settings.nas.isComplete) }
+    val titles = rememberTitles(d)
+    var loaded by remember { mutableIntStateOf(0) }
+
+    // Fehlende Infos im Hintergrund holen; die Reihen füllen sich dabei nach und nach
+    LaunchedEffect(titles, MetaVersion.tick.intValue) {
+        var n = 0
+        titles.orEmpty().forEach {
+            if (d.meta.peek(it) == null) {
+                d.meta.load(it)
+                if (++n % 20 == 0) loaded++
+            }
+        }
+        if (n > 0) loaded++
+    }
+
+    val tabs = rememberSaveableStateHolder()
+    Box(Modifier.fillMaxSize().background(Night).systemBarsPadding()) {
+        if (!configured) {
+            SettingsScreen(d) {
+                configured = d.settings.nas.isComplete
+                Backup.auto(d)
+            }
+            return@Box
+        }
+        BackHandler(enabled = Nav.tab != "start") { Nav.tab = "start" }
+        tabs.SaveableStateProvider(Nav.tab) {
+            when (Nav.tab) {
+                "suche" -> FindScreen(d, titles.orEmpty(), loaded)
+                "mein" -> MineScreen(d, titles.orEmpty())
+                else -> StartScreen(d, titles, loaded)
+            }
+        }
+        if (Nav.page.isEmpty() && Nav.titles.isEmpty()) BottomPill(Modifier.align(Alignment.BottomCenter))
+
+        if (Nav.page.isNotEmpty()) key(Nav.page) {
+            Column(Modifier.fillMaxSize().background(Night).clickable(enabled = false) {}) {
+                BackHandler { Nav.page = "" }
+                val label = when (Nav.page) {
+                    "meine" -> "Meine Liste"
+                    "gesehen" -> "Gesehen"
+                    else -> null
+                }
+                PageBar(label.orEmpty()) { Nav.page = "" }
+                when (Nav.page) {
+                    "einstellungen" -> SettingsScreen(d) { Nav.page = ""; Backup.auto(d) }
+                    "listen" -> PlaylistsScreen(d)
+                    "meine" -> TitleGrid(d, rememberMine(d, titles.orEmpty()))
+                    "gesehen" -> TitleGrid(d, remember(titles, UiRefresh.tick.intValue) { titles.orEmpty().filter { t -> t.queue.all { d.store.isWatched(it.path) } } })
+                }
+            }
+        }
+
+        Nav.titles.lastOrNull()?.let { open ->
+            // Nach einer Prüfung der Festplatte den aktuellen Stand der Serie zeigen
+            val current = titles?.firstOrNull { it.key == open.key } ?: open
+            BackHandler { Nav.titles.removeAt(Nav.titles.lastIndex) }
+            key(open.key) { TitlePage(d, current, titles.orEmpty(), loaded) }
+        }
+    }
+}
+
+@Composable
+fun rememberMine(d: Deps, titles: List<Title>): List<Title> = remember(titles, UiRefresh.tick.intValue) {
+    val byKey = titles.associateBy { it.key }
+    d.store.myKeys().mapNotNull { byKey[it] }
+}
+
+@Composable
+fun PageBar(title: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück", tint = Color.White) }
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** Schwebende Leiste am unteren Rand. */
+@Composable
+private fun BottomPill(modifier: Modifier) {
+    Box(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Transparent, Night.copy(alpha = 0.95f))))
+            .padding(top = 40.dp, bottom = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(Color(0xF21B2738))
+                .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                .padding(6.dp),
+        ) {
+            listOf(
+                Triple("start", "Start", Icons.Outlined.Home),
+                Triple("suche", "Suche", Icons.Filled.Search),
+                Triple("mein", "Mein Filmregal", Icons.Outlined.VideoLibrary),
+            ).forEach { (id, label, icon) ->
+                val on = Nav.tab == id
+                Column(
+                    Modifier
+                        .widthIn(min = 108.dp)
+                        .clip(CircleShape)
+                        .background(if (on) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                        .clickable(role = Role.Tab) { Nav.tab = id }
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val tint = if (on) MaterialTheme.colorScheme.primary else Soft
+                    Icon(icon, null, Modifier.size(24.dp), tint = tint)
+                    Text(label, fontSize = 12.sp, color = if (on) Color.White else Soft, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Startseite
+
+private val wide @Composable get() = LocalConfiguration.current.screenWidthDp >= 600
+private val edge @Composable get() = if (wide) 20.dp else 12.dp
+
+private data class HomeData(val hero: Title?, val resume: List<Resume>, val rows: List<HomeRow>)
+
+@Composable
+private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
+    val ctx = LocalContext.current
+    var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
+    var category by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosing by remember { mutableStateOf(false) }
+    val version = MetaVersion.tick.intValue
+    val tick = UiRefresh.tick.intValue
+
+    val data by produceState<HomeData?>(null, titles, filter, version, loaded, tick) {
+        val all = titles ?: return@produceState
+        value = withContext(Dispatchers.Default) {
+            val history = d.store.history()
+            val byPath = HashMap<String, Title>().apply { all.forEach { t -> t.queue.forEach { put(it.path, t) } } }
+            val byKey = all.associateBy { it.key }
+            HomeData(
+                hero = Rows.hero(all, d.meta::peek, filter, { t -> t.queue.any { d.store.isWatched(it.path) } }, Nav.heroSeed),
+                resume = Rows.resume(all, history).filter { filter == Filter.ALL || it.title.isShow == (filter == Filter.SERIES) },
+                rows = Rows.build(
+                    all, d.meta::peek, filter, LocalDate.now(),
+                    watched = history.filter { it.second.changed > 1 && (it.second.seen || it.second.recent) }
+                        .mapNotNull { byPath[it.first] }.distinctBy { it.key },
+                    mine = d.store.myKeys().mapNotNull { byKey[it] },
+                ),
+            )
+        }
+    }
+
+    category?.let { name ->
+        BackHandler { category = null }
+        CategoryScreen(d, titles.orEmpty(), Category.all.first { it.label == name }, filter, version + loaded) { category = null }
+    } ?: LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        item(key = "top") {
+            Row(
+                Modifier.fillMaxWidth().padding(start = edge, end = 8.dp, top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Filmregal", fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.weight(1f))
+                if (Backup.running) {
+                    Text(Backup.status.orEmpty().lines().last(), color = Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
+                    CircularProgressIndicator(Modifier.padding(horizontal = 14.dp).size(18.dp), strokeWidth = 2.dp)
+                } else IconButton(onClick = { Backup.refresh(d) { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() } }) {
+                    Icon(Icons.Filled.Refresh, "Festplatte prüfen", tint = Color.White)
+                }
+            }
+        }
+        item(key = "chips") {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = edge, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Chip("Kategorien", Icons.Filled.GridView, false) { choosing = true }
+                Chip("Filme", null, filter == Filter.FILMS) { filter = if (filter == Filter.FILMS) Filter.ALL else Filter.FILMS }
+                Chip("Serien", null, filter == Filter.SERIES) { filter = if (filter == Filter.SERIES) Filter.ALL else Filter.SERIES }
+            }
+        }
+        val h = data
+        if (h == null || titles.isNullOrEmpty()) {
+            item(key = "empty") {
+                Column(Modifier.fillMaxWidth().padding(top = 140.dp, start = 32.dp, end = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (h == null || Backup.running) {
+                        CircularProgressIndicator()
+                        Spacer(Modifier.height(20.dp))
+                        Text("Deine Filme werden eingelesen …", color = Soft)
+                    } else {
+                        Text(Backup.status ?: "Auf der Festplatte wurden keine Videos gefunden.", color = Soft, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(16.dp))
+                        Button(onClick = { Nav.page = "einstellungen" }) { Text("Einstellungen öffnen") }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+        h.hero?.let { t -> item(key = "hero") { Hero(d, t) } }
+        if (h.resume.isNotEmpty()) item(key = "resume") { ResumeRow(d, h.resume) }
+        items(h.rows, key = { it.id }) { row -> PosterRow(d, row) }
+    }
+
+    if (choosing) CategoryPanel(d, titles.orEmpty(), filter, onPick = { category = it; choosing = false }) { choosing = false }
+}
+
+@Composable
+private fun Chip(label: String, icon: ImageVector?, on: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Row(
+        Modifier
+            .clip(shape)
+            .background(if (on) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.07f))
+            .border(1.dp, Color.White.copy(alpha = if (on) 0f else 0.14f), shape)
+            .clickable(onClick = onClick)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val color = if (on) MaterialTheme.colorScheme.onPrimary else Color.White
+        icon?.let { Icon(it, null, Modifier.padding(end = 8.dp).size(20.dp), tint = color) }
+        Text(label, color = color, fontWeight = FontWeight.Medium)
+        if (on) Icon(Icons.Filled.Close, "Auswahl aufheben", Modifier.padding(start = 8.dp).size(18.dp), tint = color)
+    }
+}
+
+@Composable
+private fun Hero(d: Deps, t: Title) {
+    val meta = rememberMeta(d, t)
+    val shape = RoundedCornerShape(14.dp)
+    val screen = LocalConfiguration.current
+    // Hochformat: volle Breite. Querformat: so hoch, dass die erste Reihe noch hervorschaut
+    val height = minOf((screen.screenWidthDp * if (wide) 0.56f else 1.05f), screen.screenHeightDp * 0.62f).dp
+    Box(
+        Modifier
+            .padding(horizontal = edge, vertical = 4.dp)
+            .fillMaxWidth()
+            .height(height)
+            .clip(shape)
+            .background(Panel)
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
+            .clickable { Nav.open(t) },
+    ) {
+        AsyncImage(
+            model = meta.backdrop?.let { TMDB_BACKDROP + it },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.85f), 0.65f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Night.copy(alpha = 0.9f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(20.dp).widthIn(max = 400.dp)) {
+            TitleLogo(d, t, meta)
+            Text(
+                (listOf(if (t.isShow) "Serie" else "Film") + Genres.of(meta.genres).take(3) + listOfNotNull(meta.year)).joinToString("  ·  "),
+                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 12.dp, bottom = 14.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlayButton(d, t, Modifier.weight(1f))
+                MineButton(d, t, meta.title, Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/** Schriftzug des Titels; ohne Schriftzug oder wenn er auf Dunkel nicht lesbar wäre, einfach der Name. */
+@Composable
+private fun TitleLogo(d: Deps, t: Title, meta: Meta) {
+    val ctx = LocalContext.current
+    val path by produceState<String?>(null, meta.id) { value = d.meta.logo(t.kind, meta.id) }
+    var failed by remember(path) { mutableStateOf(false) }
+    val logo = path
+    if (logo != null && !failed) {
+        AsyncImage(
+            model = ImageRequest.Builder(ctx).data(TMDB_LOGO + logo).allowHardware(false).build(),
+            contentDescription = meta.title,
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.BottomStart,
+            onSuccess = { s -> if (isDark((s.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap)) failed = true },
+            onError = { failed = true },
+            modifier = Modifier.widthIn(max = 300.dp).fillMaxWidth().height(110.dp),
+        )
+    } else {
+        Text(meta.title, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Black, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun isDark(b: android.graphics.Bitmap?): Boolean {
+    if (b == null) return false
+    var sum = 0L
+    var n = 0
+    for (y in 0 until b.height step maxOf(1, b.height / 24)) for (x in 0 until b.width step maxOf(1, b.width / 48)) {
+        val c = b.getPixel(x, y)
+        if (android.graphics.Color.alpha(c) < 128) continue
+        sum += (android.graphics.Color.red(c) * 3 + android.graphics.Color.green(c) * 6 + android.graphics.Color.blue(c)) / 10
+        n++
+    }
+    return n > 0 && sum / n < 70
+}
+
+@Composable
+fun PlayButton(d: Deps, t: Title, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val start = remember(t, UiRefresh.tick.intValue) { Rows.startVideo(t, d.store.history()) }
+    val going = d.store.position(start.path) > 30_000
+    Button(
+        onClick = { d.playFrom(ctx, t, start) },
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        modifier = modifier.height(48.dp),
+    ) {
+        Icon(Icons.Filled.PlayArrow, null)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            (if (going) "Fortsetzen" else "Abspielen") + if (start is Episode && (going || start != t.queue.first())) " ${start.code}" else "",
+            fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1,
+        )
+    }
+}
+
+fun Deps.playFrom(ctx: android.content.Context, t: Title, v: Video, fromStart: Boolean = false) {
+    val queue = t.queue
+    ctx.play(queue.map { itemFor(it) }, queue.indexOfFirst { it.path == v.path }.coerceAtLeast(0), fromStart)
+}
+
+@Composable
+private fun MineButton(d: Deps, t: Title, name: String, modifier: Modifier) {
+    val on = remember(t.key, UiRefresh.tick.intValue) { t.key in d.store.myKeys() }
+    FilledTonalButton(
+        onClick = { d.store.toggleMine(t, name); UiRefresh.tick.intValue++ },
+        shape = RoundedCornerShape(8.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xCC2A3648), contentColor = Color.White),
+        modifier = modifier.height(48.dp),
+    ) {
+        Icon(if (on) Icons.Filled.Check else Icons.Filled.Add, null)
+        Spacer(Modifier.width(6.dp))
+        Text("Meine Liste", fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun RowTitle(text: String, onMore: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().let { if (onMore != null) it.clickable(onClick = onMore) else it }.padding(start = edge, end = edge, top = 22.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (onMore != null) {
+            Text("Alle anzeigen", color = Soft)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Soft)
+        }
+    }
+}
+
+private val posterWidth: Dp @Composable get() = if (wide) 158.dp else 112.dp
+
+@Composable
+private fun PosterRow(d: Deps, row: HomeRow) {
+    Column {
+        RowTitle(row.label, if (row.id == "mine") ({ Nav.page = "meine" }) else null)
+        LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(row.titles, key = { it.key }) { t -> Poster(d, t, Modifier.width(posterWidth)) }
+        }
+    }
+}
+
+/** Ein Poster mit "Neu"-Schild. Antippen öffnet die Titelseite. */
+@Composable
+fun Poster(d: Deps, t: Title, modifier: Modifier) {
+    val meta = rememberMeta(d, t)
+    Box(
+        modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(Panel).clickable(onClickLabel = meta.title) { Nav.open(t) },
+    ) {
+        PosterImage(meta)
+        val flag = remember(t) { newFlag(t, System.currentTimeMillis()) }
+        if (flag != null) Text(
+            flag,
+            color = MaterialTheme.colorScheme.onPrimary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                .background(MaterialTheme.colorScheme.primary)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+fun newFlag(t: Title, now: Long): String? {
+    val since = now - 14 * 86_400_000L
+    return when {
+        t.added < since -> null
+        t.show != null && t.show.episodes.any { it.added in 1 until since } -> "Neue Folgen"
+        else -> "Neu hinzugefügt"
+    }
+}
+
+@Composable
+private fun BoxScope.PosterImage(meta: Meta) {
+    Text(
+        meta.title,
+        color = Color.White,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        maxLines = 5,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.Center).padding(10.dp),
+    )
+    meta.poster?.let {
+        AsyncImage(TMDB_IMG + it, meta.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun ResumeRow(d: Deps, list: List<Resume>) {
+    val ctx = LocalContext.current
+    Column {
+        RowTitle("Weiterschauen")
+        LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(list, key = { it.title.key }) { r ->
+                val meta = rememberMeta(d, r.title)
+                var menu by remember { mutableStateOf(false) }
+                Column(Modifier.width(posterWidth).clip(RoundedCornerShape(6.dp)).background(Panel)) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(2f / 3f).clickable(onClickLabel = "${meta.title} fortsetzen") { d.playFrom(ctx, r.title, r.video) },
+                    ) {
+                        PosterImage(meta)
+                        Box(
+                            Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.5.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White) }
+                        (r.video as? Episode)?.let {
+                            Text(
+                                it.code, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    ProgressLine(progressOf(d, r.video.path).first)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        IconButton(onClick = { Nav.open(r.title) }) { Icon(Icons.Outlined.Info, "Infos zu ${meta.title}", tint = Color.White) }
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mehr", tint = Color.White) }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("Aus der Reihe entfernen") }, onClick = {
+                                    menu = false
+                                    d.store.removeRecent(r.video.path)
+                                    UiRefresh.tick.intValue++
+                                })
+                                DropdownMenuItem(text = { Text("Als gesehen markieren") }, onClick = {
+                                    menu = false
+                                    d.store.setWatched(r.video.path, true)
+                                    UiRefresh.tick.intValue++
+                                })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProgressLine(progress: Float, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(alpha = 0.22f))) {
+        Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(MaterialTheme.colorScheme.primary))
+    }
+}
+
+// ---------------------------------------------------------------- Kategorien und Raster
+
+@Composable
+private fun CategoryPanel(d: Deps, titles: List<Title>, filter: Filter, onPick: (String) -> Unit, onClose: () -> Unit) {
+    BackHandler { onClose() }
+    val pool = remember(titles, filter) {
+        titles.filter { filter == Filter.ALL || it.isShow == (filter == Filter.SERIES) }.map { d.meta.peek(it) }
+    }
+    val counts = remember(pool) { Category.all.map { c -> c to pool.count { c.matches(it) } }.filter { it.second > 0 } }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f))
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClose),
+    ) {
+        LazyColumn(
+            Modifier.fillMaxHeight().width(320.dp).background(Color(0xFF101927)).clickable(enabled = false) {},
+            contentPadding = PaddingValues(vertical = 20.dp),
+        ) {
+            item {
+                Text("Kategorien", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(start = 24.dp, bottom = 10.dp))
+            }
+            items(counts, key = { it.first.label }) { (c, n) ->
+                Row(Modifier.fillMaxWidth().clickable { onPick(c.label) }.padding(horizontal = 24.dp, vertical = 13.dp)) {
+                    Text(c.labelFor(filter), color = Color.White, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                    Text("$n", color = Soft)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryScreen(d: Deps, titles: List<Title>, c: Category, filter: Filter, version: Int, onBack: () -> Unit) {
+    var sort by rememberSaveable { mutableStateOf("added") }
+    val list = remember(titles, c, filter, sort, version) {
+        val found = titles.filter { (filter == Filter.ALL || it.isShow == (filter == Filter.SERIES)) && c.matches(d.meta.peek(it)) }
+        fun year(t: Title) = (d.meta.peek(t)?.year ?: t.year)?.toIntOrNull() ?: 0
+        when (sort) {
+            "added" -> found.sortedByDescending { it.added }
+            "year_desc" -> found.sortedByDescending { year(it) }
+            "year_asc" -> found.sortedBy { year(it) }
+            "rating" -> found.sortedByDescending { d.meta.peek(it)?.rating ?: 0.0 }
+            else -> found.sortedWith { a, b -> naturalCompare(d.meta.peek(a)?.title ?: a.name, d.meta.peek(b)?.title ?: b.name) }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        PageBar(c.labelFor(filter), onBack)
+        Box(Modifier.padding(horizontal = edge)) {
+            MenuButton(Icons.AutoMirrored.Filled.Sort, SORTS.first { it.first == sort }.second, SORTS, sort) { sort = it }
+        }
+        TitleGrid(d, list)
+    }
+}
+
+@Composable
+fun TitleGrid(d: Deps, list: List<Title>) {
+    if (list.isEmpty()) {
+        CenterMessage("Hier ist noch nichts.")
+        return
+    }
+    LazyVerticalGrid(
+        GridCells.Adaptive(if (wide) 142.dp else 100.dp),
+        contentPadding = PaddingValues(start = edge, end = edge, top = 12.dp, bottom = 130.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(list, key = { it.key }) { t -> Poster(d, t, Modifier.fillMaxWidth()) }
+    }
+}
+
+// ---------------------------------------------------------------- Mein Filmregal
+
+@Composable
+private fun MineScreen(d: Deps, titles: List<Title>) {
+    val tick = UiRefresh.tick.intValue
+    val resume = remember(titles, tick) { Rows.resume(titles, d.store.history()) }
+    val mine = rememberMine(d, titles)
+    val lists = remember(tick, Nav.page) { d.store.playlists().size }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        item {
+            Text("Mein Filmregal", fontSize = 26.sp, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.padding(start = edge, top = 16.dp))
+        }
+        if (resume.isNotEmpty()) item(key = "resume") { ResumeRow(d, resume) }
+        if (mine.isNotEmpty()) item(key = "mine") { PosterRow(d, HomeRow("mine", "Meine Liste", mine)) }
+        else item(key = "nomine") {
+            Column {
+                RowTitle("Meine Liste")
+                Text("Tippe bei einem Titel auf „Meine Liste“, um ihn dir hier zu merken.", color = Soft, modifier = Modifier.padding(horizontal = edge))
+            }
+        }
+        item(key = "links") {
+            Column(Modifier.padding(horizontal = edge, vertical = 24.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Link(Icons.AutoMirrored.Filled.PlaylistPlay, "Wiedergabelisten", if (lists == 1) "1 Liste" else "$lists Listen") { Nav.page = "listen" }
+                Link(Icons.Filled.Check, "Gesehen", "Fertig geschaute Filme und Serien") { Nav.page = "gesehen" }
+                Link(Icons.Filled.Settings, "Einstellungen", "Festplatte, Poster, Backup") { Nav.page = "einstellungen" }
+                Link(Icons.Filled.Folder, "Alte Ansicht", "Nach Ordnern sortiert, wie bisher") { Nav.classic = true }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Link(icon: ImageVector, title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel).clickable(onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 17.sp)
+            Text(sub, color = Soft, fontSize = 14.sp)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Soft)
+    }
+}

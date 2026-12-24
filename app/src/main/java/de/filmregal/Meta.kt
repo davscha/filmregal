@@ -55,6 +55,7 @@ data class SeasonMeta(val poster: String?, val episodes: Map<Int, EpisodeMeta>)
 
 const val TMDB_IMG = "https://image.tmdb.org/t/p/w342"
 const val TMDB_STILL = "https://image.tmdb.org/t/p/w300"
+const val TMDB_LOGO = "https://image.tmdb.org/t/p/w500"
 const val TMDB_BACKDROP = "https://image.tmdb.org/t/p/w1280"
 
 /** Macht aus Dateinamen wie "Toy.Story.5.[2026].German.2160p.AV1.mkv" einen suchbaren Titel. */
@@ -276,6 +277,17 @@ class MetaRepo(private val db: Db, private val settings: Settings) {
             val a = o.optJSONArray(which) ?: JSONArray()
             (0 until a.length()).mapNotNull { a.getJSONObject(it).optString("file_path").ifEmpty { null } }
         }
+    }
+
+    /** Schriftzug eines Titels (durchsichtiges Bild), bevorzugt auf Deutsch. */
+    suspend fun logo(kind: String, id: Int): String? {
+        if (id == 0) return null
+        return fetch("l|$kind|$id") { key ->
+            val a = get(key, "$kind/$id/images", mapOf("include_image_language" to "de,en")).optJSONArray("logos") ?: JSONArray()
+            val all = (0 until a.length()).map { a.getJSONObject(it) }.filter { it.str("file_path").endsWith(".png") }
+            val best = all.firstOrNull { it.str("iso_639_1") == "de" } ?: all.firstOrNull()
+            JSONObject().put("logo", best?.str("file_path").orEmpty())
+        }?.optString("logo")?.ifEmpty { null }
     }
 
     private fun cached(k: String): JSONObject? = synchronized(cache) { cache[k] }

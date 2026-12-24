@@ -57,4 +57,7 @@ jobs:
 
       - name: Ansichten zeigen
         if: always()
-        run: for f in app/build/ansichten/*.jpg; do echo "BILD $(basename $f) $(base64 -w0 $f)"; done
+        run: |
+          for f in $(find app/build/ansichten -name '*.jpg' | sort); do
+            base64 -w4000 "$f" | sed "s/^/BILD $(basename "$f") /"
+          done

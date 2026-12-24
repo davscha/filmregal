@@ -1,14 +1,10 @@
 package de.filmregal
 
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 
 sealed interface Video {
@@ -80,68 +76,34 @@ fun classify(path: String, added: Long = 0): Video {
 }
 
 /** Durchsucht eine Bibliothek inklusive aller Unterordner und speichert das Ergebnis. */
-class LibraryStore(context: Context) {
-    private val dir = File(context.filesDir, "libraries").apply { mkdirs() }
+class LibraryStore(private val db: Db) {
     private val memory = HashMap<String, LibraryData>()
 
-    private fun fileFor(root: String) = File(dir, "lib_" + Integer.toHexString(root.hashCode()) + ".json")
-
-    fun load(root: String): LibraryData? = memory[root] ?: try {
-        val o = JSONObject(fileFor(root).readText())
-        parse(o).also { memory[root] = it }
-    } catch (e: Exception) {
-        null
+    fun load(root: String): LibraryData? = synchronized(memory) {
+        memory[root] ?: db.readLibrary(root)?.also { memory[root] = it }
     }
 
-    private fun parse(o: JSONObject): LibraryData {
-        val a = o.getJSONArray("paths")
-        val added = o.optJSONArray("added")
-        return LibraryData(
-            (0 until a.length()).map { classify(a.getString(it), added?.optLong(it) ?: 0L) },
-            o.getLong("scannedAt"),
-        )
-    }
+    fun reload() = synchronized(memory) { memory.clear() }
 
-    private fun save(root: String, data: LibraryData) {
+    private fun save(root: String, data: LibraryData) = synchronized(memory) {
+        db.putLibrary(root, data.videos.map { it.path to it.added }, data.scannedAt)
         memory[root] = data
-        val a = JSONArray()
-        val added = JSONArray()
-        data.videos.forEach {
-            a.put(it.path)
-            added.put(it.added)
-        }
-        fileFor(root).writeText(
-            JSONObject().put("root", root).put("scannedAt", data.scannedAt).put("paths", a).put("added", added).toString()
-        )
     }
 
     /** Alle durchsuchten Bibliotheken zusammen (für die Suche). */
-    fun all(): LibraryData {
-        val videos = dir.listFiles()?.flatMap { f ->
-            runCatching { parse(JSONObject(f.readText())).videos }.getOrDefault(emptyList())
-        }.orEmpty()
-        return LibraryData(videos.distinctBy { it.path }, 0)
-    }
+    fun all(): LibraryData =
+        LibraryData(db.libraryRoots().flatMap { load(it)?.videos.orEmpty() }.distinctBy { it.path }, 0)
 
     /** Alle Folgen derselben Serie aus allen gespeicherten Bibliotheken (für "Nächste Folge"). */
     fun episodesOf(e: Episode): List<Episode> {
-        dir.listFiles()?.forEach { f ->
-            runCatching {
-                val o = JSONObject(f.readText())
-                val lib = parse(o)
-                if (lib.videos.any { it.path == e.path }) {
-                    return lib.shows
-                        .firstOrNull { it.name.equals(e.show, ignoreCase = true) }?.episodes ?: listOf(e)
-                }
-            }
-        }
-        return listOf(e)
+        val lib = db.libraryRoots().firstNotNullOfOrNull { root ->
+            load(root)?.takeIf { l -> l.videos.any { it.path == e.path } }
+        } ?: return listOf(e)
+        return lib.shows.firstOrNull { it.name.equals(e.show, ignoreCase = true) }?.episodes ?: listOf(e)
     }
 
-    fun clear() {
-        memory.clear()
-        dir.listFiles()?.forEach { it.delete() }
-    }
+    /** Nur den Zwischenspeicher leeren – die Datenbank räumt [Db.resetMeta] auf. */
+    fun clear() = reload()
 
     /** Scannt bis zu 4 Ordner gleichzeitig. [progress] bekommt (Ordner, Videos). */
     suspend fun scan(cfg: NasConfig, root: String, progress: (Int, Int) -> Unit): LibraryData {

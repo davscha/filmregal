@@ -1,13 +1,9 @@
 package de.filmregal
 
-import android.content.Context
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -89,28 +85,39 @@ object Titles {
 }
 
 /** Holt Poster, Beschreibungen und Episodentitel von TMDB und merkt sie sich dauerhaft. */
-class MetaRepo(context: Context, private val settings: Settings) {
-    private val file = File(context.filesDir, "meta4.json")
-    private val cache: JSONObject = try { JSONObject(file.readText()) } catch (e: Exception) { JSONObject() }
-    private val writeLock = Mutex()
+class MetaRepo(private val db: Db, private val settings: Settings) {
+    private val cache = HashMap(db.readJson("meta"))
 
     /** Von Hand gesetzte Zuordnungen – bleiben auch bei "Alles neu laden" erhalten. */
-    private val overrideFile = File(context.filesDir, "overrides.json")
-    private val overrides: JSONObject = try { JSONObject(overrideFile.readText()) } catch (e: Exception) { JSONObject() }
+    private val overrides = HashMap(db.readJson("korrektur"))
+
+    /** Nach einem Abgleich mit dem Backup neu einlesen. */
+    fun reload() {
+        synchronized(cache) {
+            val fresh = db.readJson("meta")
+            cache.clear()
+            cache.putAll(fresh)
+        }
+        synchronized(overrides) {
+            val fresh = db.readJson("korrektur")
+            overrides.clear()
+            overrides.putAll(fresh)
+        }
+    }
 
     fun overrideKey(v: Video) = when (v) {
         is Movie -> "m|${v.path}"
         is Episode -> "t|${v.show.lowercase()}"
     }
 
-    private fun override(k: String): JSONObject? = synchronized(overrides) { overrides.optJSONObject(k) }
+    private fun override(k: String): JSONObject? = synchronized(overrides) { overrides[k] }
 
     fun hasOverride(v: Video) = override(overrideKey(v)) != null
 
     private fun saveOverride(k: String, o: JSONObject?) {
         synchronized(overrides) {
-            if (o == null) overrides.remove(k) else overrides.put(k, o)
-            overrideFile.writeText(overrides.toString())
+            if (o == null) overrides.remove(k) else overrides[k] = o
+            db.putJson("korrektur", k, o)
         }
         MetaVersion.tick.intValue++
     }
@@ -271,7 +278,7 @@ class MetaRepo(context: Context, private val settings: Settings) {
         }
     }
 
-    private fun cached(k: String): JSONObject? = synchronized(cache) { cache.optJSONObject(k) }
+    private fun cached(k: String): JSONObject? = synchronized(cache) { cache[k] }
 
     /** Holt aus dem Cache oder per [block] aus dem Netz. Netzwerkfehler werden nicht gecacht. */
     private suspend fun fetch(k: String, block: (String) -> JSONObject): JSONObject? {
@@ -285,8 +292,12 @@ class MetaRepo(context: Context, private val settings: Settings) {
         } catch (e: Exception) {
             return null
         }
-        synchronized(cache) { cache.put(k, result) }
-        persist()
+        withContext(Dispatchers.IO) {
+            synchronized(cache) {
+                cache[k] = result
+                db.putJson("meta", k, result)
+            }
+        }
         return result
     }
 
@@ -328,18 +339,13 @@ class MetaRepo(context: Context, private val settings: Settings) {
     }
 
     fun clear() {
-        synchronized(cache) { cache.keys().asSequence().toList().forEach { cache.remove(it) } }
-        file.delete()
+        synchronized(cache) {
+            cache.clear()
+            db.resetMeta()
+        }
     }
 
     // ---------- intern
-
-    private suspend fun persist() = writeLock.withLock {
-        withContext(Dispatchers.IO) {
-            val text = synchronized(cache) { cache.toString() }
-            file.writeText(text)
-        }
-    }
 
     private fun toMeta(o: JSONObject, fallbackTitle: String, fallbackYear: String?): Meta =
         if (o.length() == 0) {

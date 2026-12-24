@@ -1,8 +1,11 @@
 package de.filmregal
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
+import coil.Coil
+import coil.ImageLoader
+import coil.map.Mapper
+import coil.request.Options
+import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 
 /** Verbindungsdaten zum NAS. Pfade sind immer relativ zur Freigabe und mit "/" getrennt. */
@@ -95,96 +98,100 @@ class Settings(context: Context) {
     var tmdbKey: String
         get() = p.getString("tmdb", "")!!
         set(v) = p.edit().putString("tmdb", v.trim()).apply()
+
+    /** Wird eingeschaltet, sobald der Schreibtest auf der Festplatte geklappt hat. */
+    var backupOn: Boolean
+        get() = p.getBoolean("backupOn", false)
+        set(v) = p.edit().putBoolean("backupOn", v).apply()
+
+    var lastBackup: Long
+        get() = p.getLong("lastBackup", 0L)
+        set(v) = p.edit().putLong("lastBackup", v).apply()
+
+    var oldDataImported: Boolean
+        get() = p.getBoolean("oldDataImported", false)
+        set(v) = p.edit().putBoolean("oldDataImported", v).apply()
 }
 
+/** Wiedergabestand eines Videos. [changed] = wann zuletzt geändert, danach ist "Weiterschauen" sortiert. */
+data class Progress(
+    val title: String = "",
+    val pos: Long = 0,
+    val len: Long = 0,
+    val seen: Boolean = false,
+    val recent: Boolean = false,
+    val changed: Long = 0,
+)
+
 /** Wiedergabestand, "Weiterschauen" und Wiedergabelisten. */
-class Store(context: Context) {
-    private val p = context.getSharedPreferences("store", Context.MODE_PRIVATE)
+class Store(private val db: Db) {
+    private val progress = HashMap(db.readProgress())
 
-    fun position(path: String) = p.getLong("pos:$path", 0L)
-
-    fun progress(path: String): Float {
-        val len = p.getLong("len:$path", 0L)
-        return if (len > 0) (position(path).toFloat() / len).coerceIn(0f, 1f) else 0f
+    /** Nach einem Abgleich mit dem Backup neu einlesen. */
+    fun reload() = synchronized(progress) {
+        val fresh = db.readProgress()
+        progress.clear()
+        progress.putAll(fresh)
     }
 
-    fun isWatched(path: String) = p.getBoolean("seen:$path", false)
+    private fun get(path: String) = synchronized(progress) { progress[path] }
 
-    fun setWatched(path: String, watched: Boolean) {
-        if (watched) {
-            p.edit().remove("pos:$path").remove("len:$path").putBoolean("seen:$path", true).apply()
-            removeRecent(path)
-        } else {
-            p.edit().remove("seen:$path").apply()
-        }
+    private fun change(path: String, block: (Progress) -> Progress) = synchronized(progress) {
+        val p = block(progress[path] ?: Progress()).copy(changed = Db.now())
+        progress[path] = p
+        db.putProgress(path, p)
+    }
+
+    fun position(path: String) = get(path)?.pos ?: 0L
+
+    fun progress(path: String): Float {
+        val p = get(path) ?: return 0f
+        return if (p.len > 0) (p.pos.toFloat() / p.len).coerceIn(0f, 1f) else 0f
+    }
+
+    fun isWatched(path: String) = get(path)?.seen == true
+
+    fun setWatched(path: String, watched: Boolean) = change(path) {
+        if (watched) it.copy(pos = 0, len = 0, seen = true, recent = false) else it.copy(seen = false)
     }
 
     fun savePosition(item: Item, pos: Long, len: Long) {
         if (len <= 0) return
         if (pos >= len * 0.92) {
-            p.edit()
-                .remove("pos:${item.path}")
-                .remove("len:${item.path}")
-                .putBoolean("seen:${item.path}", true)
-                .apply()
-            removeRecent(item.path)
+            change(item.path) { it.copy(title = item.title, pos = 0, len = 0, seen = true, recent = false) }
         } else if (pos > 30_000) {
-            p.edit().putLong("pos:${item.path}", pos).putLong("len:${item.path}", len).apply()
-            addRecent(item)
+            change(item.path) { it.copy(title = item.title, pos = pos, len = len, recent = true) }
         }
     }
 
     // --- Weiterschauen ---
-    fun recents(): List<Item> = readItems(JSONArray(p.getString("recent", "[]")))
-
-    private fun addRecent(item: Item) {
-        val list = recents().filter { it.path != item.path }.toMutableList()
-        list.add(0, item)
-        p.edit().putString("recent", itemsJson(list.take(40)).toString()).apply()
+    fun recents(): List<Item> = synchronized(progress) {
+        progress.entries.filter { it.value.recent }.sortedByDescending { it.value.changed }.take(40)
+            .map { Item(it.key, it.value.title.ifEmpty { it.key.substringAfterLast('/').substringBeforeLast('.') }) }
     }
 
-    fun removeRecent(path: String) {
-        p.edit().putString("recent", itemsJson(recents().filter { it.path != path }).toString()).apply()
-    }
+    fun removeRecent(path: String) = change(path) { it.copy(recent = false) }
 
     // --- Wiedergabelisten ---
-    fun playlists(): List<Playlist> {
-        val a = JSONArray(p.getString("playlists", "[]"))
-        return (0 until a.length()).map { i ->
-            val o = a.getJSONObject(i)
-            Playlist(o.getString("name"), readItems(o.getJSONArray("items")))
-        }
-    }
+    fun playlists(): List<Playlist> = db.readLists(Db.PLAYLIST)
 
-    private fun savePlaylists(list: List<Playlist>) {
-        val a = JSONArray()
-        list.forEach { a.put(JSONObject().put("name", it.name).put("items", itemsJson(it.items))) }
-        p.edit().putString("playlists", a.toString()).apply()
-    }
+    private fun find(name: String) = playlists().firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     private fun update(name: String, change: (List<Item>) -> List<Item>) {
-        savePlaylists(playlists().map { if (it.name == name) it.copy(items = change(it.items)) else it })
+        find(name)?.let { db.putList(Db.PLAYLIST, it.copy(items = change(it.items))) }
     }
 
     fun createPlaylist(name: String) {
-        val list = playlists()
-        if (list.none { it.name.equals(name, ignoreCase = true) }) savePlaylists(list + Playlist(name, emptyList()))
+        if (find(name) == null) db.putList(Db.PLAYLIST, Playlist(name, emptyList()))
     }
 
     /** Fügt hinzu; gibt es die Liste schon (Groß-/Kleinschreibung egal), wird sie ergänzt statt doppelt angelegt. */
     fun addToPlaylist(name: String, items: List<Item>) {
-        val list = playlists().toMutableList()
-        val i = list.indexOfFirst { it.name.equals(name, ignoreCase = true) }
-        if (i < 0) {
-            list.add(Playlist(name, items.distinctBy { it.path }))
-        } else {
-            val old = list[i].items
-            list[i] = list[i].copy(items = old + items.filter { n -> old.none { it.path == n.path } })
-        }
-        savePlaylists(list)
+        val list = find(name) ?: Playlist(name, emptyList())
+        db.putList(Db.PLAYLIST, list.copy(items = (list.items + items).distinctBy { it.path }))
     }
 
-    fun deletePlaylist(name: String) = savePlaylists(playlists().filter { it.name != name })
+    fun deletePlaylist(name: String) = db.putList(Db.PLAYLIST, Playlist(name, emptyList()), deleted = true)
 
     fun removeFromPlaylist(name: String, index: Int) =
         update(name) { items -> items.filterIndexed { i, _ -> i != index } }
@@ -193,26 +200,40 @@ class Store(context: Context) {
         if (from !in items.indices || to !in items.indices) items
         else items.toMutableList().apply { add(to, removeAt(from)) }
     }
-
-    private fun readItems(a: JSONArray): List<Item> = (0 until a.length()).map { i ->
-        val o = a.getJSONObject(i)
-        Item(o.getString("path"), o.getString("title"))
-    }
-
-    private fun itemsJson(items: List<Item>) = JSONArray().apply {
-        items.forEach { put(JSONObject().put("path", it.path).put("title", it.title)) }
-    }
 }
 
 /** Gemeinsame Objekte für die ganze App. */
 class Deps private constructor(context: Context) {
     val settings = Settings(context)
-    val store = Store(context)
-    val meta = MetaRepo(context, settings)
-    val libraries = LibraryStore(context)
+    val db = Db(context).also {
+        if (!settings.oldDataImported) {
+            OldData.import(context, it)
+            settings.oldDataImported = true
+        }
+    }
+    val images = Images(File(context.filesDir, "bilder"))
+    val store = Store(db)
+    val meta = MetaRepo(db, settings)
+    val libraries = LibraryStore(db)
+    val backup = BackupEngine(db, images, File(context.cacheDir, "backup"))
 
     init {
         Nas.working = settings.smbVariant.coerceIn(0, 3)
+        // Gespeicherte Poster und Hintergründe vom Gerät nehmen, erst danach aus dem Netz
+        Coil.setImageLoader(
+            ImageLoader.Builder(context).components {
+                add(object : Mapper<String, File> {
+                    override fun map(data: String, options: Options): File? = images.localFor(data)
+                })
+            }.build()
+        )
+    }
+
+    /** Nach einem Abgleich: Alles, was im Speicher liegt, neu einlesen. */
+    fun reload() {
+        store.reload()
+        meta.reload()
+        libraries.reload()
     }
 
     /** Anzeigename für den Player, z. B. "Vaiana" oder "Sleepy Hollow S01E01 – Der kopflose Reiter". */

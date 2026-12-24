@@ -40,6 +40,8 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
 
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     packaging {
         resources {
             excludes += setOf("META-INF/DEPENDENCIES", "META-INF/LICENSE*", "META-INF/NOTICE*")
@@ -61,4 +63,8 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")          // Poster laden
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")         // NAS / SMB1 bis SMB3
     implementation("org.videolan.android:libvlc-all:3.5.1")  // Player inkl. AV1
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.test:core:1.6.1")
 }

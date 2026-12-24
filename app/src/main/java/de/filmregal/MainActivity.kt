@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         UiRefresh.tick.intValue++
+        Backup.auto(Deps.get(this))
     }
 }
 
@@ -2141,15 +2142,50 @@ fun SettingsScreen(d: Deps, onSaved: () -> Unit) {
                 TextButton(onClick = {
                     d.meta.clear()
                     d.libraries.clear()
+                    MetaVersion.tick.intValue++
                     status = "Poster und Bibliotheken werden beim nächsten Öffnen neu geladen."
                 }) {
                     Text("Alles neu laden")
                 }
             }
             status?.let { Text(it) }
+
+            BackupSection(d)
+
             val ctx = LocalContext.current
             val version = remember { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
             Text("Version $version", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+/** Backup in "!info" auf der Festplatte: Schreibtest, Abgleich und Stand. */
+@Composable
+private fun BackupSection(d: Deps) {
+    Text("Backup auf der Festplatte", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    Text(
+        if (Backup.enabled(d)) {
+            "Infos, Fortschritt, Listen, Poster und Hintergründe werden automatisch im Ordner „$INFO_DIR“ gesichert " +
+                "und mit deinen anderen Geräten abgeglichen."
+        } else {
+            "Der Schreibtest legt den Ordner „$INFO_DIR“ an und schreibt dort eine kleine Testdatei. " +
+                "Deine Filme werden nicht angefasst. Klappt er, schaltet sich das Backup ein."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (Backup.enabled(d)) {
+            Button(onClick = { Backup.start(d) }, enabled = !Backup.running) { Text("Jetzt sichern") }
+            OutlinedButton(onClick = { Backup.test(d) }, enabled = !Backup.running) { Text("Schreibtest") }
+        } else {
+            Button(onClick = { Backup.test(d) }, enabled = !Backup.running && d.settings.nas.isComplete) { Text("Schreibtest starten") }
+        }
+    }
+    if (Backup.running) LinearProgressIndicator(Modifier.fillMaxWidth())
+    val last = remember(Backup.running) { d.settings.lastBackup }
+    val text = Backup.status ?: if (last > 0) {
+        "Zuletzt gesichert: " + java.text.SimpleDateFormat("dd.MM.yyyy, HH:mm", java.util.Locale.GERMANY).format(java.util.Date(last)) + " Uhr"
+    } else null
+    text?.let { Text(it) }
 }

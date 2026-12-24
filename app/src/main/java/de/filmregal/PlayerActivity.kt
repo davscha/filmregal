@@ -195,6 +195,7 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Backup.stop() // Die FritzBox soll beim Abspielen nichts nebenbei tun
         if (!::player.isInitialized) return
         player.attachViews(videoLayout, null, true, false)
         if (!started) {

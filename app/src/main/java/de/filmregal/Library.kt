@@ -4,6 +4,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -85,9 +87,50 @@ class LibraryStore(private val db: Db) {
 
     fun reload() = synchronized(memory) { memory.clear() }
 
-    private fun save(root: String, data: LibraryData) = synchronized(memory) {
+    /** Speichert nur echte Änderungen, damit das Backup nicht bei jeder Prüfung neu geschrieben wird. */
+    private fun save(root: String, data: LibraryData): LibraryData = synchronized(memory) {
+        checked[root] = System.currentTimeMillis()
+        val old = load(root)
+        if (old != null && old.videos.toSet() == data.videos.toSet()) return old
         db.putLibrary(root, data.videos.map { it.path to it.added }, data.scannedAt)
         memory[root] = data
+        return data
+    }
+
+    /** Wann die Ordner zuletzt mit der Festplatte verglichen wurden (nur seit dem Start der App). */
+    private val checked = HashMap<String, Long>()
+    private val scanLock = Mutex()
+
+    private fun fresh(root: String, maxAge: Long) =
+        System.currentTimeMillis() - (synchronized(memory) { checked[root] } ?: 0L) < maxAge
+
+    /**
+     * Vergleicht alle Bibliotheken mit der Festplatte: Gelöschte Filme verschwinden, neue kommen dazu.
+     * Liefert true, wenn sich etwas geändert hat.
+     */
+    suspend fun check(cfg: NasConfig, maxAge: Long, say: (String) -> Unit = {}): Boolean {
+        val roots = Nas.list(cfg, cfg.root).filter { it.isDir }.map { it.path }
+        // Gar kein Ordner da: Die Festplatte ist vermutlich nicht angemeldet – dann nichts ausblenden
+        if (roots.isEmpty()) return false
+        var changed = false
+        for (root in roots) {
+            say("Prüfe ${root.substringAfterLast('/')} …")
+            val before = load(root)
+            if (scan(cfg, root, maxAge) { _, _ -> } !== before) changed = true
+        }
+        for (gone in db.libraryRoots() - roots.toSet()) {
+            if (load(gone)?.videos.isNullOrEmpty()) continue
+            save(gone, LibraryData(emptyList(), System.currentTimeMillis()))
+            changed = true
+        }
+        return changed
+    }
+
+    /** Sucht nach Videos, die es auf der Festplatte nicht mehr gibt. Noch nie durchsuchte Ordner gelten als vorhanden. */
+    fun missing(paths: List<String>): Set<String> {
+        val roots = db.libraryRoots()
+        val known = roots.flatMapTo(HashSet()) { r -> load(r)?.videos.orEmpty().map { it.path } }
+        return paths.filterTo(HashSet()) { p -> p !in known && roots.any { p.startsWith("$it/") } }
     }
 
     /** Alle durchsuchten Bibliotheken zusammen (für die Suche). */
@@ -103,11 +146,16 @@ class LibraryStore(private val db: Db) {
     }
 
     /** Nur den Zwischenspeicher leeren – die Datenbank räumt [Db.resetMeta] auf. */
-    fun clear() = reload()
+    fun clear() {
+        reload()
+        synchronized(memory) { checked.clear() }
+    }
 
-    /** Scannt bis zu 4 Ordner gleichzeitig. [progress] bekommt (Ordner, Videos). */
-    suspend fun scan(cfg: NasConfig, root: String, progress: (Int, Int) -> Unit): LibraryData {
+    /** Scannt bis zu 4 Ordner gleichzeitig. Wurde vor weniger als [maxAge] ms geprüft, gilt der gespeicherte Stand. */
+    suspend fun scan(cfg: NasConfig, root: String, maxAge: Long = 0, progress: (Int, Int) -> Unit): LibraryData = scanLock.withLock {
+        load(root)?.takeIf { fresh(root, maxAge) }?.let { return@withLock it }
         val videos = mutableListOf<Video>()
+        val unreadable = mutableListOf<String>()
         var pending = listOf(root)
         var folders = 0
         while (pending.isNotEmpty()) {
@@ -121,19 +169,27 @@ class LibraryStore(private val db: Db) {
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                if (dirPath == root) throw e else emptyList()
+                                if (dirPath == root) throw e else null
                             }
                         }
                     }.awaitAll()
                 }
-                lists.flatten().forEach { e -> if (e.isDir) next += e.path else videos += classify(e.path, e.added) }
+                batch.zip(lists).forEach { (dirPath, list) ->
+                    if (list == null) unreadable += dirPath
+                    list?.forEach { e -> if (e.isDir) next += e.path else videos += classify(e.path, e.added) }
+                }
                 folders += batch.size
                 progress(folders, videos.size)
             }
             pending = next
         }
-        val data = LibraryData(videos, System.currentTimeMillis())
-        withContext(Dispatchers.IO) { save(root, data) }
-        return data
+        // Ein Ordner ließ sich gerade nicht lesen: Seine Filme behalten statt sie auszublenden
+        if (unreadable.isNotEmpty()) {
+            videos += load(root)?.videos.orEmpty().filter { v -> unreadable.any { v.path.startsWith("$it/") } }
+        }
+        withContext(Dispatchers.IO) { save(root, LibraryData(videos, System.currentTimeMillis())) }
     }
 }
+
+/** Wird erhöht, wenn Filme verschwunden oder dazugekommen sind → Listen laden neu. */
+object LibraryVersion { val tick = androidx.compose.runtime.mutableIntStateOf(0) }

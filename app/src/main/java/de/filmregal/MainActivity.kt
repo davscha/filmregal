@@ -349,7 +349,8 @@ fun CenterMessage(text: String, action: (@Composable () -> Unit)? = null) {
 
 @Composable
 fun LibraryScreen(d: Deps, nas: NasConfig, root: String) {
-    var data by remember { mutableStateOf(d.libraries.load(root)) }
+    val libVersion = LibraryVersion.tick.intValue
+    var data by remember(libVersion) { mutableStateOf(d.libraries.load(root)) }
     var scanTick by remember { mutableIntStateOf(0) }
     var scanning by remember { mutableStateOf(false) }
     var scanInfo by remember { mutableStateOf<String?>(null) }
@@ -362,16 +363,14 @@ fun LibraryScreen(d: Deps, nas: NasConfig, root: String) {
     var genre by rememberSaveable { mutableIntStateOf(-1) }
     var prefetched by remember { mutableIntStateOf(0) }
 
-    // Beim ersten Öffnen oder wenn der letzte Scan älter als 6 Stunden ist: im Hintergrund neu durchsuchen
+    // Beim ersten Öffnen und auf Knopfdruck; sonst prüft [Backup.auto] alle Ordner im Hintergrund
     LaunchedEffect(scanTick) {
-        val current = data
-        val stale = current == null || System.currentTimeMillis() - current.scannedAt > 6 * 3_600_000L
-        if (scanTick == 0 && !stale) return@LaunchedEffect
+        if (scanTick == 0 && data != null) return@LaunchedEffect
         scanning = true
         scanError = null
         scanInfo = null
-        attempt { d.libraries.scan(nas, root) { f, v -> scanInfo = "$f Ordner durchsucht, $v Videos gefunden" } }
-            .onSuccess { data = it }
+        attempt { d.libraries.scan(nas, root, if (scanTick == 0) 15 * 60_000L else 0L) { f, v -> scanInfo = "$f Ordner durchsucht, $v Videos gefunden" } }
+            .onSuccess { data = it; LibraryVersion.tick.intValue++ }
             .onFailure { scanError = it.message ?: it.javaClass.simpleName }
         scanning = false
     }
@@ -1489,7 +1488,7 @@ fun SearchScreen(d: Deps) {
     var addTarget by remember { mutableStateOf<Pair<String, List<Video>>?>(null) }
     var prefetched by remember { mutableIntStateOf(0) }
     val version = MetaVersion.tick.intValue
-    val all = remember { d.libraries.all() }
+    val all = remember(LibraryVersion.tick.intValue) { d.libraries.all() }
 
     BackHandler(enabled = openShow != null || person != null) {
         when {
@@ -1903,7 +1902,11 @@ fun ContinueScreen(d: Deps) {
     val ctx = LocalContext.current
     val tick = UiRefresh.tick.intValue
     var changed by remember { mutableIntStateOf(0) }
-    val recents = remember(tick, changed) { d.store.recents() }
+    val recents = remember(tick, changed, LibraryVersion.tick.intValue) {
+        val list = d.store.recents()
+        val missing = d.libraries.missing(list.map { it.path })
+        list.filter { it.path !in missing }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Header("Weiterschauen")
@@ -1948,6 +1951,12 @@ fun PlaylistsScreen(d: Deps) {
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     val current = lists.firstOrNull { it.name == open }
+    val missing = remember(lists, LibraryVersion.tick.intValue) {
+        d.libraries.missing(lists.flatMap { l -> l.items.map { it.path } })
+    }
+    /** Spielt die Liste ab und überspringt, was auf der Festplatte fehlt. */
+    fun playList(items: List<Item>, start: Int) =
+        ctx.play(items.filter { it.path !in missing }, items.take(start).count { it.path !in missing })
 
     BackHandler(enabled = current != null) { open = null }
 
@@ -1975,7 +1984,7 @@ fun PlaylistsScreen(d: Deps) {
                                 Text(pl.name, style = MaterialTheme.typography.titleMedium)
                                 Text("${pl.items.size} Titel", style = MaterialTheme.typography.bodySmall)
                             }
-                            IconButton(onClick = { ctx.play(pl.items, 0) }, enabled = pl.items.isNotEmpty()) {
+                            IconButton(onClick = { playList(pl.items, 0) }, enabled = pl.items.any { it.path !in missing }) {
                                 Icon(Icons.Filled.PlayArrow, "Abspielen")
                             }
                             IconButton(onClick = { d.store.deletePlaylist(pl.name); lists = d.store.playlists() }) {
@@ -1998,7 +2007,7 @@ fun PlaylistsScreen(d: Deps) {
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )
-                FilledTonalButton(onClick = { ctx.play(current.items, 0) }, enabled = current.items.isNotEmpty()) {
+                FilledTonalButton(onClick = { playList(current.items, 0) }, enabled = current.items.any { it.path !in missing }) {
                     Icon(Icons.Filled.PlayArrow, null)
                     Spacer(Modifier.width(6.dp))
                     Text("Alle abspielen")
@@ -2009,15 +2018,22 @@ fun PlaylistsScreen(d: Deps) {
             }
             LazyColumn(contentPadding = PaddingValues(horizontal = 24.dp)) {
                 itemsIndexed(current.items) { i, item ->
+                    val gone = item.path in missing
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { ctx.play(current.items, i) }
+                            .clickable(enabled = !gone) { playList(current.items, i) }
                             .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("${i + 1}.", Modifier.width(40.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(item.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (gone) "${item.title} (nicht mehr vorhanden)" else item.title,
+                            Modifier.weight(1f),
+                            color = if (gone) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f) else Color.Unspecified,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         IconButton(
                             onClick = { d.store.moveInPlaylist(current.name, i, i - 1); lists = d.store.playlists() },
                             enabled = i > 0,

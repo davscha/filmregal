@@ -95,6 +95,46 @@ class NasTest {
         assertEquals(filme, disk.walk().filter { it.isFile && it.extension == "mp4" }.associate { it.path to it.readText() })
     }
 
+    @Test
+    fun geloeschteFilmeVerschwinden() = runBlocking {
+        val prime = File(disk, "Prime")
+        val a = File(prime, "Filme/Abenteuer/A [2001].mp4")
+        val b = File(prime, "Filme/Drama/B [2002].mp4")
+        val c = File(disk, "Kurz/C.mp4")
+        for (f in listOf(a, b, c)) {
+            f.parentFile!!.mkdirs()
+            f.writeText("Film")
+        }
+        val pa = "Prime/Filme/Abenteuer/A [2001].mp4"
+        val pb = "Prime/Filme/Drama/B [2002].mp4"
+        try {
+            val db = Db(ctx, "pruefen.db")
+            val lib = LibraryStore(db)
+            assertTrue(lib.check(cfg, 0))
+            assertFalse(lib.check(cfg, 0))
+            assertEquals(4, lib.all().videos.size)
+
+            // Ordner kurzzeitig nicht lesbar: Der Film bleibt
+            b.parentFile!!.setReadable(false)
+            assertFalse(lib.check(cfg, 0))
+            b.parentFile!!.setReadable(true)
+
+            a.delete()
+            c.parentFile!!.deleteRecursively()
+            assertTrue(lib.check(cfg, 0))
+            assertEquals(setOf(pa, "Kurz/C.mp4"), lib.missing(listOf(pa, pb, "Kurz/C.mp4", "Unbekannt/D.mp4")))
+            assertEquals(2, LibraryStore(db).all().videos.size)
+
+            // Festplatte nicht erreichbar: Es wird nichts ausgeblendet
+            assertTrue(runCatching { lib.check(cfg.copy(share = "davscha78/Weg"), 0) }.isFailure)
+            assertEquals(2, lib.all().videos.size)
+        } finally {
+            b.parentFile!!.setReadable(true)
+            prime.deleteRecursively()
+            File(disk, "Kurz").deleteRecursively()
+        }
+    }
+
     /** Das Verfahren, das die FritzBox 7362 SL braucht. */
     @Test
     fun schreibenMitAltemAnmeldeverfahren() = runBlocking {

@@ -255,12 +255,24 @@ object Backup {
 
     fun enabled(d: Deps) = on ?: d.settings.backupOn
 
-    /** Beim Öffnen der App und nach dem Schauen, höchstens alle zwei Minuten. */
+    /**
+     * Beim Öffnen der App und nach dem Schauen, höchstens alle zwei Minuten:
+     * erst prüfen, welche Filme noch da sind, danach das Backup abgleichen.
+     */
     fun auto(d: Deps) {
         val now = System.currentTimeMillis()
-        if (!enabled(d) || !d.settings.nas.isComplete || now - lastAuto < 120_000) return
+        if (!d.settings.nas.isComplete || now - lastAuto < 120_000) return
         lastAuto = now
-        start(d)
+        launch(d) { cfg ->
+            checkFiles(d, cfg)
+            if (enabled(d)) sync(d, cfg) else status = null
+        }
+    }
+
+    private suspend fun checkFiles(d: Deps, cfg: NasConfig) {
+        val changed = withContext(Dispatchers.IO) { d.libraries.check(cfg, maxAge = 15 * 60_000L) { status = it } }
+        d.settings.smbVariant = Nas.working
+        if (changed) LibraryVersion.tick.intValue++
     }
 
     fun start(d: Deps) = launch(d) { cfg -> sync(d, cfg) }
@@ -284,6 +296,7 @@ object Backup {
             scope.launch {
                 MetaVersion.tick.intValue++
                 UiRefresh.tick.intValue++
+                LibraryVersion.tick.intValue++
             }
         }
         d.settings.smbVariant = Nas.working

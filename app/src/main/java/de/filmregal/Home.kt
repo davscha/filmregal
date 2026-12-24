@@ -26,7 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -482,15 +481,15 @@ fun Poster(d: Deps, t: Title, modifier: Modifier) {
         val flag = remember(t) { newFlag(t, System.currentTimeMillis()) }
         if (flag != null) Text(
             flag,
-            color = MaterialTheme.colorScheme.onPrimary,
+            color = Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                .background(MaterialTheme.colorScheme.primary)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .background(Color.Black.copy(alpha = 0.65f))
+                .padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
 }
@@ -520,6 +519,7 @@ private fun BoxScope.PosterImage(meta: Meta) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ResumeRow(d: Deps, list: List<Resume>) {
     val ctx = LocalContext.current
@@ -529,40 +529,46 @@ private fun ResumeRow(d: Deps, list: List<Resume>) {
             items(list, key = { it.title.key }) { r ->
                 val meta = rememberMeta(d, r.title)
                 var menu by remember { mutableStateOf(false) }
-                Column(Modifier.width(posterWidth).clip(RoundedCornerShape(6.dp)).background(Panel)) {
+                // Antippen spielt weiter, lange drücken öffnet das Menü
+                Box(
+                    Modifier
+                        .width(posterWidth)
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Panel)
+                        .combinedClickable(
+                            onClickLabel = "${meta.title} fortsetzen",
+                            onLongClickLabel = "Mehr zu ${meta.title}",
+                            onLongClick = { menu = true },
+                        ) { d.playFrom(ctx, r.title, r.video) },
+                ) {
+                    PosterImage(meta)
                     Box(
-                        Modifier.fillMaxWidth().aspectRatio(2f / 3f).clickable(onClickLabel = "${meta.title} fortsetzen") { d.playFrom(ctx, r.title, r.video) },
-                    ) {
-                        PosterImage(meta)
-                        Box(
-                            Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.5.dp, Color.White, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White) }
-                        (r.video as? Episode)?.let {
-                            Text(
-                                it.code, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
-                        }
+                        Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.5.dp, Color.White, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Filled.PlayArrow, null, tint = Color.White) }
+                    (r.video as? Episode)?.let {
+                        Text(
+                            it.code, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 6.dp, bottom = 10.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
                     }
-                    ProgressLine(progressOf(d, r.video.path).first)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        IconButton(onClick = { Nav.open(r.title) }) { Icon(Icons.Outlined.Info, "Infos zu ${meta.title}", tint = Color.White) }
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Mehr", tint = Color.White) }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Aus der Reihe entfernen") }, onClick = {
-                                    menu = false
-                                    d.store.removeRecent(r.video.path)
-                                    UiRefresh.tick.intValue++
-                                })
-                                DropdownMenuItem(text = { Text("Als gesehen markieren") }, onClick = {
-                                    menu = false
-                                    d.store.setWatched(r.video.path, true)
-                                    UiRefresh.tick.intValue++
-                                })
-                            }
-                        }
+                    ProgressLine(progressOf(d, r.video.path).first, Modifier.align(Alignment.BottomCenter))
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Infos anzeigen") }, onClick = {
+                            menu = false
+                            Nav.open(r.title)
+                        })
+                        DropdownMenuItem(text = { Text("Aus der Reihe entfernen") }, onClick = {
+                            menu = false
+                            d.store.removeRecent(r.video.path)
+                            UiRefresh.tick.intValue++
+                        })
+                        DropdownMenuItem(text = { Text("Als gesehen markieren") }, onClick = {
+                            menu = false
+                            d.store.setWatched(r.video.path, true)
+                            UiRefresh.tick.intValue++
+                        })
                     }
                 }
             }

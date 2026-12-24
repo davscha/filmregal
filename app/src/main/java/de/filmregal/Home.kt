@@ -333,7 +333,7 @@ private fun Hero(d: Deps, t: Title) {
     val shape = RoundedCornerShape(14.dp)
     val screen = LocalConfiguration.current
     // Hochformat: volle Breite. Querformat: so hoch, dass die erste Reihe noch hervorschaut
-    val height = minOf((screen.screenWidthDp * if (wide) 0.56f else 1.05f), screen.screenHeightDp * 0.62f).dp
+    val height = minOf((screen.screenWidthDp * if (wide) 0.56f else 1.05f), screen.screenHeightDp * 0.55f).dp
     Box(
         Modifier
             .padding(horizontal = edge, vertical = 4.dp)

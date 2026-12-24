@@ -149,7 +149,7 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
                             d.store.toggleMine(t, meta.title)
                             UiRefresh.tick.intValue++
                         }
-                        Action(if (watched) Icons.Filled.Visibility else Icons.Filled.VisibilityOff, if (watched) "Gesehen" else "Ungesehen", watched) { mark(t.queue, !watched) }
+                        Action(if (watched) Icons.Filled.CheckCircle else Icons.Filled.Visibility, "Gesehen", watched) { mark(t.queue, !watched) }
                         if (d.store.position(start.path) > 30_000) Action(Icons.Filled.Replay, "Von Anfang") { d.playFrom(ctx, t, start, fromStart = true) }
                         Action(Icons.AutoMirrored.Filled.PlaylistAdd, "Zur Liste") { add = (if (t.isShow) "Ganze Serie „${t.name}“" else "Film") to t.queue }
                         Box {
@@ -222,7 +222,7 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
                 else -> item(key = "besetzung") {
                     Column {
                         LazyRow(contentPadding = PaddingValues(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            items(credits?.cast.orEmpty(), key = { "${it.id}${it.character}" }) { p ->
+                            items(credits?.cast.orEmpty()) { p ->
                                 PersonCard(p.name, p.character, p.profile) { openPerson(Person(p.id, p.name, p.profile, null)) }
                             }
                         }

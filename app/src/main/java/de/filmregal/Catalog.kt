@@ -174,7 +174,8 @@ object Rows {
         val pool = titles.filter { (filter == Filter.ALL || it.isShow == (filter == Filter.SERIES)) && meta(it).let { m -> m?.backdrop != null && m.overview != null } }
         val fresh = pool.filterNot(seen).ifEmpty { pool }
         val good = fresh.filter { (meta(it)?.rating ?: 0.0) >= 6.0 }.ifEmpty { fresh }
-        return good.randomOrNull(Random(seed))
+        // Jeder Titel zieht sein eigenes Los: So springt das Bild nicht um, wenn weitere Infos eintreffen
+        return good.maxByOrNull { Random(seed xor it.key.hashCode().toLong()).nextInt() }
     }
 
     /**

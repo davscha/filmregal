@@ -220,7 +220,7 @@ private fun BottomPill(modifier: Modifier) {
 // ---------------------------------------------------------------- Startseite
 
 private val wide @Composable get() = LocalConfiguration.current.screenWidthDp >= 600
-private val edge @Composable get() = if (wide) 20.dp else 12.dp
+private val edge @Composable get() = if (wide) 16.dp else 12.dp
 
 private data class HomeData(val hero: Title?, val resume: List<Resume>, val rows: List<HomeRow>)
 
@@ -447,10 +447,10 @@ private fun MineButton(d: Deps, t: Title, name: String, modifier: Modifier) {
 @Composable
 private fun RowTitle(text: String, onMore: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().let { if (onMore != null) it.clickable(onClick = onMore) else it }.padding(start = edge, end = edge, top = 22.dp, bottom = 9.dp),
+        Modifier.fillMaxWidth().let { if (onMore != null) it.clickable(onClick = onMore) else it }.padding(start = edge, end = edge, top = 24.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(text, fontSize = if (wide) 23.sp else 20.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (onMore != null) {
             Text("Alle anzeigen", color = Soft)
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Soft)
@@ -458,13 +458,25 @@ private fun RowTitle(text: String, onMore: (() -> Unit)? = null) {
     }
 }
 
-private val posterWidth: Dp @Composable get() = if (wide) 158.dp else 112.dp
+/** Anteil an der Bildschirmbreite: quer gut 6 Poster nebeneinander, hoch gut 4, auf dem Handy 3. */
+private val posterWidth: Dp @Composable get() {
+    val c = LocalConfiguration.current
+    val share = when {
+        !wide -> 0.3f
+        c.screenWidthDp > c.screenHeightDp -> 0.155f
+        else -> 0.224f
+    }
+    return (c.screenWidthDp * share).dp.coerceIn(104.dp, 230.dp)
+}
+
+/** Kleinste Posterbreite in Rastern (Kategorien, Suche, Meine Liste). */
+val gridPoster: Dp @Composable get() = if (wide) 176.dp else 100.dp
 
 @Composable
 private fun PosterRow(d: Deps, row: HomeRow) {
     Column {
         RowTitle(row.label, if (row.id == "mine") ({ Nav.page = "meine" }) else null)
-        LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items(row.titles, key = { it.key }) { t -> Poster(d, t, Modifier.width(posterWidth)) }
         }
     }
@@ -525,7 +537,7 @@ private fun ResumeRow(d: Deps, list: List<Resume>) {
     val ctx = LocalContext.current
     Column {
         RowTitle("Weiterschauen")
-        LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             items(list, key = { it.title.key }) { r ->
                 val meta = rememberMeta(d, r.title)
                 var menu by remember { mutableStateOf(false) }
@@ -643,7 +655,7 @@ fun TitleGrid(d: Deps, list: List<Title>) {
         return
     }
     LazyVerticalGrid(
-        GridCells.Adaptive(if (wide) 142.dp else 100.dp),
+        GridCells.Adaptive(gridPoster),
         contentPadding = PaddingValues(start = edge, end = edge, top = 12.dp, bottom = 130.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

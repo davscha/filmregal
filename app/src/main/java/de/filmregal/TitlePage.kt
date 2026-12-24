@@ -211,7 +211,7 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
                 "Ähnliche Titel" -> {
                     val list = similar
                     if (list?.isEmpty() == true) item(key = "keine") { Text("In deiner Sammlung ist nichts Ähnliches.", color = Soft, modifier = Modifier.padding(16.dp)) }
-                    val columns = if (ctx.resources.configuration.screenWidthDp >= 600) 5 else 3
+                    val columns = if (ctx.resources.configuration.screenWidthDp >= 600) 4 else 3
                     items(list.orEmpty().chunked(columns), key = { it.first().key }) { line ->
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             line.forEach { Poster(d, it, Modifier.weight(1f)) }
@@ -333,7 +333,7 @@ fun FindScreen(d: Deps, titles: List<Title>, loaded: Int) {
             return@Column
         }
         LazyVerticalGrid(
-            GridCells.Adaptive(if (LocalConfiguration.current.screenWidthDp >= 600) 142.dp else 100.dp),
+            GridCells.Adaptive(gridPoster),
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 130.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

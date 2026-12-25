@@ -77,7 +77,7 @@ object Nav {
     var classic by mutableStateOf(false)
     var tab by mutableStateOf("start")
 
-    /** Seite über den Reitern: "einstellungen", "listen", "meine", "gesehen" oder leer. */
+    /** Seite über den Reitern: "einstellungen", "listen", "meine", "gesehen", eine Bibliothek ([Shelf.page]) oder leer. */
     var page by mutableStateOf("")
 
     /** Offene Titelseiten; von einer Titelseite kommt man zur nächsten und mit Zurück wieder hierher. */
@@ -154,7 +154,10 @@ fun NewApp(d: Deps) {
         }
         if (Nav.page.isEmpty() && Nav.titles.isEmpty()) BottomPill(Modifier.align(Alignment.BottomCenter))
 
-        if (Nav.page.isNotEmpty()) key(Nav.page) {
+        val shelf = Shelf.of(Nav.page)
+        if (shelf != null) key(shelf.name) {
+            Box(Modifier.fillMaxSize().clickable(enabled = false) {}) { ShelfPage(d, shelf, titles, loaded) { Nav.page = "" } }
+        } else if (Nav.page.isNotEmpty()) key(Nav.page) {
             Column(Modifier.fillMaxSize().background(Night).clickable(enabled = false) {}) {
                 BackHandler { Nav.page = "" }
                 val label = when (Nav.page) {
@@ -339,6 +342,7 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
         }
         if (heroes.isNotEmpty()) item(key = "hero") { HeroSlider(d, heroes) }
         if (h.resume.isNotEmpty()) item(key = "resume") { ResumeRow(d, h.resume) }
+        item(key = "shelves") { ShelfTiles(d, titles) }
         items(h.rows, key = { it.id }) { row -> PosterRow(d, row) }
     }
 
@@ -346,7 +350,7 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
 }
 
 @Composable
-private fun Chip(label: String, icon: ImageVector?, on: Boolean, onClick: () -> Unit) {
+fun Chip(label: String, icon: ImageVector?, on: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
     Row(
         Modifier
@@ -711,15 +715,7 @@ private fun CategoryPanel(d: Deps, titles: List<Title>, filter: Filter, onPick: 
 private fun CategoryScreen(d: Deps, titles: List<Title>, c: Category, filter: Filter, version: Int, onBack: () -> Unit) {
     var sort by rememberSaveable { mutableStateOf("added") }
     val list = remember(titles, c, filter, sort, version) {
-        val found = titles.filter { (filter == Filter.ALL || it.isShow == (filter == Filter.SERIES)) && c.matches(d.meta.peek(it)) }
-        fun year(t: Title) = (d.meta.peek(t)?.year ?: t.year)?.toIntOrNull() ?: 0
-        when (sort) {
-            "added" -> found.sortedByDescending { it.added }
-            "year_desc" -> found.sortedByDescending { year(it) }
-            "year_asc" -> found.sortedBy { year(it) }
-            "rating" -> found.sortedByDescending { d.meta.peek(it)?.rating ?: 0.0 }
-            else -> found.sortedWith { a, b -> naturalCompare(d.meta.peek(a)?.title ?: a.name, d.meta.peek(b)?.title ?: b.name) }
-        }
+        d.meta.sorted(titles.filter { (filter == Filter.ALL || it.isShow == (filter == Filter.SERIES)) && c.matches(d.meta.peek(it)) }, sort)
     }
     Column(Modifier.fillMaxSize()) {
         PageBar(c.labelFor(filter), onBack)

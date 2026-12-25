@@ -31,6 +31,18 @@ fun MetaRepo.peek(t: Title): Meta? = t.movie?.let { peekMovie(it) } ?: t.show?.l
 
 suspend fun MetaRepo.load(t: Title): Meta = t.movie?.let { movie(it) } ?: t.show!!.let { show(it.name, it.year) }
 
+/** Sortiert wie im Menü "Sortieren" ([SORTS]). */
+fun MetaRepo.sorted(list: List<Title>, sort: String): List<Title> {
+    fun year(t: Title) = (peek(t)?.year ?: t.year)?.toIntOrNull() ?: 0
+    return when (sort) {
+        "added" -> list.sortedByDescending { it.added }
+        "year_desc" -> list.sortedByDescending { year(it) }
+        "year_asc" -> list.sortedBy { year(it) }
+        "rating" -> list.sortedByDescending { peek(it)?.rating ?: 0.0 }
+        else -> list.sortedWith { a, b -> naturalCompare(peek(a)?.title ?: a.name, peek(b)?.title ?: b.name) }
+    }
+}
+
 fun LibraryData.titles(): List<Title> = movies.map { Title(it, null) } + shows.map { Title(null, it) }
 
 /** Kategorien fassen die unterschiedlichen TMDB-Genres von Filmen und Serien zusammen. */

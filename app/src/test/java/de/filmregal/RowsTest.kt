@@ -65,6 +65,21 @@ class RowsTest {
     }
 
     @Test
+    fun kachelnGehoerenZumOrdner() {
+        fun film(path: String) = Title(Movie(path, "X", null), null)
+        fun regal(path: String, root: String = "") = Shelf.all.filter { it.contains(film(path), root) }.map { it.name }
+        assertEquals(listOf("Prime"), regal("Prime/Filme/Drama/X.mp4"))
+        assertEquals(listOf("Star Wars"), regal("star-wars/X.mp4"))
+        assertEquals(listOf("Disney"), regal("davscha78/Platte/disney/Filme/X.mp4", "davscha78/Platte"))
+        // Ein Unterordner oder Titel mit dem Namen zählt nicht
+        assertTrue(regal("HBO Max/Marvel/X.mp4").isEmpty())
+        assertTrue(regal("Marvel.mp4").isEmpty())
+        assertEquals(listOf("Hulu"), Shelf.all.filter { it.contains(serie, "") }.map { it.name })
+        assertEquals("Pixar", Shelf.of("bibliothek:Pixar")?.name)
+        assertNull(Shelf.of("einstellungen"))
+    }
+
+    @Test
     fun restzeit() {
         assertEquals("Noch 1 Std. 21 Min.", resumeLabel(filme[0].video, 81 * 60_000L))
         assertEquals("Noch 16 Min.", resumeLabel(filme[0].video, 16 * 60_000L))

@@ -90,7 +90,7 @@ class AnsichtTest {
                 for (s in 1..2) for (e in 1..6) files += "Hulu/$title/$title S0${s}E0$e.mp4" to added
                 d.db.putJson("meta", "t|${title.lowercase()}|", meta(i, title))
             } else {
-                files += "Prime/$title.mp4" to added
+                files += "${if (i % 8 == 0) "Disney" else if (i % 8 == 4) "Pixar" else "Prime"}/$title.mp4" to added
                 d.db.putJson("meta", "m|${title.lowercase()}|", meta(i, title))
             }
         }
@@ -100,8 +100,7 @@ class AnsichtTest {
         d.db.putJson("meta", "c|tv|2", JSONObject().put("directors", JSONArray()).put("cast", JSONArray((1..6).map {
             JSONObject().put("id", it).put("name", "Beispiel Person $it").put("character", "Rolle $it")
         })))
-        d.db.putLibrary("Prime", files.filter { it.first.startsWith("Prime") }, now)
-        d.db.putLibrary("Hulu", files.filter { it.first.startsWith("Hulu") }, now)
+        for (root in listOf("Prime", "Hulu", "Disney", "Pixar")) d.db.putLibrary(root, files.filter { it.first.startsWith(root) }, now)
         d.reload()
         d.store.savePosition(Item("Prime/Sternenfänger.mp4", "Sternenfänger"), 2_000_000, 7_000_000)
         d.store.savePosition(Item("Hulu/Der letzte Leuchtturm/Der letzte Leuchtturm S01E02.mp4", "x"), 900_000, 2_640_000)
@@ -113,6 +112,11 @@ class AnsichtTest {
             shot(s, "1_start")
             rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performTouchInput { swipeUp() }
             shot(s, "1b_start_unten")
+            Nav.page = "bibliothek:Prime"
+            shot(s, "10_prime")
+            Nav.page = "bibliothek:Marvel"
+            shot(s, "11_marvel")
+            Nav.page = ""
             Nav.open(find("Der letzte Leuchtturm"))
             shot(s, "2_serie")
             Nav.titles.clear()
@@ -133,6 +137,9 @@ class AnsichtTest {
         Nav.tab = "start"
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             shot(s, "7_start_quer")
+            Nav.page = "bibliothek:Disney"
+            shot(s, "12_disney_quer")
+            Nav.page = ""
             Nav.open(find("Der letzte Leuchtturm"))
             shot(s, "8_serie_quer")
         }

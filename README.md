@@ -5,6 +5,7 @@
 Eigener Film- und Serien-Player für Android-Tablets mit Ordner-Bibliotheken wie bei Plex – ohne Server.
 
 - **Startseite:** Slider mit wechselnden Titelbildern, „Weiterschauen“ mit Restzeit und verschieden große Reihen quer über alle Ordner (Schätze aus deinem Regal, Meine Liste, Neu hinzugefügt, Genres, Jahrzehnte, „Weil du … gesehen hast“), jeden Tag neu gemischt.
+- **Bibliotheken:** Kacheln für Disney, Pixar, Marvel, Star Wars, Hulu und Prime mit eigenen Seiten. Die Titel kommen aus dem gleichnamigen Ordner; fehlt er noch, steht dort „Kommt später“.
 - **Titelseite:** Folgen nach Staffeln, ähnliche Titel aus der eigenen Sammlung, Besetzung; Infos, Poster und Hintergrund lassen sich ändern.
 - **Alte Ansicht mit Ordner-Bibliotheken** (unter „Mein Filmregal“): Jeder Ordner im Startordner auf dem NAS (z. B. Kino, Klassiker, Kinder, Dokus, Anime …) erscheint automatisch in der Seitenleiste – darin werden Filme und Serien automatisch getrennt.
 - **Poster & Infos** von TMDB (eigener kostenloser API-Schlüssel nötig).

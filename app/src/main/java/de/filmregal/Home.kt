@@ -39,7 +39,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -423,7 +422,7 @@ private fun HeroSlider(d: Deps, titles: List<Title>) {
         }
     }
     val screen = LocalConfiguration.current
-    val height = if (wide) (screen.screenHeightDp * if (screen.screenWidthDp > screen.screenHeightDp) 0.46f else 0.27f).coerceIn(260f, 400f).dp else 230.dp
+    val height = if (wide) (screen.screenHeightDp * if (screen.screenWidthDp > screen.screenHeightDp) 0.56f else 0.3f).coerceIn(260f, 480f).dp else 230.dp
     Column {
         HorizontalPager(
             pager,
@@ -453,14 +452,8 @@ private fun Hero(d: Deps, t: Title) {
             .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
             .clickable(onClickLabel = meta.title) { Nav.open(t) },
     ) {
-        AsyncImage(
-            model = meta.backdrop?.let { TMDB_BACKDROP + it },
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(0f, -0.5f),
-            modifier = Modifier.fillMaxSize(),
-        )
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.85f), 0.65f to Color.Transparent)))
+        WideBackdrop(meta.backdrop, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.7f), 0.5f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Night.copy(alpha = 0.75f))))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp, vertical = 18.dp).widthIn(max = 420.dp)) {
             TitleLogo(d, t, meta)

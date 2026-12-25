@@ -139,10 +139,7 @@ fun ShelfPage(d: Deps, s: Shelf, titles: List<Title>?, loaded: Int, onBack: () -
                         .background(tint(s.color)),
                 ) {
                     cover?.let { t ->
-                        AsyncImage(
-                            TMDB_BACKDROP + d.meta.peek(t)?.backdrop, null, contentScale = ContentScale.Crop,
-                            alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
-                        )
+                        WideBackdrop(d.meta.peek(t)?.backdrop, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.6f), 0.6f to Color.Transparent)))
                     }
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Night)))

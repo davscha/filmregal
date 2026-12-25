@@ -43,6 +43,10 @@ class AnsichtTest {
         p.shader = null
         p.color = android.graphics.Color.WHITE
         p.textSize = w / 9f
+        if (w > h) {
+            c.drawCircle(w * 0.62f, h * 0.2f, h * 0.14f, p)
+            c.drawRoundRect(w * 0.52f, h * 0.37f, w * 0.72f, h * 1.1f, 60f, 60f, p)
+        }
         c.drawText(text, w * 0.08f, h * 0.85f, p)
         f.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 80, it) }
     }
@@ -153,6 +157,9 @@ class AnsichtTest {
             shot(s, "7b_banner_quer")
             Nav.page = "bibliothek:Disney"
             shot(s, "12_disney_quer")
+            Nav.set = "reihe:102"
+            shot(s, "16_reihe_quer")
+            Nav.set = null
             Nav.page = ""
             Nav.open(find("Der letzte Leuchtturm"))
             shot(s, "8_serie_quer")

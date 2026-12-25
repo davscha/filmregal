@@ -185,10 +185,8 @@ fun SetPage(d: Deps, id: String, s: FilmSet?, titles: List<Title>) {
             modifier = Modifier.padding(horizontal = edge),
         ) {
             line("kopf") {
-                Box(Modifier.bleed(edge).height((screen.screenHeightDp * 0.36f).coerceIn(230f, 380f).dp).background(Wine)) {
-                    s.cover?.let {
-                        AsyncImage(TMDB_BACKDROP + it, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
-                    }
+                Box(Modifier.bleed(edge).height((screen.screenHeightDp * if (screen.screenWidthDp > screen.screenHeightDp) 0.5f else 0.34f).coerceIn(230f, 440f).dp).background(Wine)) {
+                    WideBackdrop(s.cover, Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.7f), 0.65f to Color.Transparent)))
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Night)))
                     Column(Modifier.align(Alignment.BottomStart).padding(horizontal = edge, vertical = 12.dp)) {

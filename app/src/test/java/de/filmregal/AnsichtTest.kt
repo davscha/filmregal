@@ -113,7 +113,7 @@ class AnsichtTest {
 
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             shot(s, "1_start")
-            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performScrollToNode(androidx.compose.ui.test.hasText("Weihnachten im Regal"))
+            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(androidx.compose.ui.test.hasText("Weihnachten im Regal"))
             shot(s, "1b_banner")
             Nav.page = "sammlungen"
             shot(s, "13_sammlungen")
@@ -149,7 +149,7 @@ class AnsichtTest {
         Nav.tab = "start"
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             shot(s, "7_start_quer")
-            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performScrollToNode(androidx.compose.ui.test.hasText("Weihnachten im Regal"))
+            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(androidx.compose.ui.test.hasText("Weihnachten im Regal"))
             shot(s, "7b_banner_quer")
             Nav.page = "bibliothek:Disney"
             shot(s, "12_disney_quer")

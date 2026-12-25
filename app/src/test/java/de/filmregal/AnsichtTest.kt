@@ -79,7 +79,7 @@ class AnsichtTest {
         val now = System.currentTimeMillis()
         val files = mutableListOf<Pair<String, Long>>()
         fun meta(i: Int, title: String) = JSONObject().put("id", i + 1).put("title", title).put("poster", "/p$i.jpg").put("backdrop", "/b$i.jpg")
-            .put("overview", "Als in einem verschlafenen Küstenort ein altes Schiff auftaucht, muss sich eine Uhrmacherin ihrer Vergangenheit stellen und findet dabei ungeahnte Verbündete.")
+            .put("overview", (if (i % 8 == 6) "Kurz vor Weihnachten: " else "") + "Als in einem verschlafenen Küstenort ein altes Schiff auftaucht, muss sich eine Uhrmacherin ihrer Vergangenheit stellen und findet dabei ungeahnte Verbündete.")
             .put("year", "${1988 + i}").put("rating", 6.0 + i % 4).put("genres", JSONArray(genres[i % 8]))
         repeat(40) { i ->
             val title = names[i % 8] + if (i >= 8) " ${i / 8 + 1}" else ""
@@ -93,6 +93,10 @@ class AnsichtTest {
                 files += "${if (i % 8 == 0) "Disney" else if (i % 8 == 4) "Pixar" else "Prime"}/$title.mp4" to added
                 d.db.putJson("meta", "m|${title.lowercase()}|", meta(i, title))
             }
+        }
+        repeat(40) { i ->
+            val reihe = i % 8 == 2 || i % 8 == 3
+            d.db.putJson("meta", "k|${i + 1}", if (reihe) JSONObject().put("id", 100 + i % 8).put("name", names[i % 8] + " Filmreihe") else JSONObject())
         }
         d.db.putJson("meta", "s|2|1", JSONObject().put("v2", true).put("episodes", JSONArray((1..6).map {
             JSONObject().put("n", it).put("name", "Kapitel $it").put("overview", "Ein Sturm zieht auf und niemand traut dem neuen Wärter.").put("rt", 44)
@@ -112,6 +116,15 @@ class AnsichtTest {
             shot(s, "1_start")
             rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performTouchInput { swipeUp() }
             shot(s, "1b_start_unten")
+            Nav.page = "sammlungen"
+            shot(s, "13_sammlungen")
+            Nav.set = "reihe:102"
+            shot(s, "14_reihe")
+            Nav.set = d.createSet("Kuscheliger Sonntag", listOf("Zwei Sommer", "Das rote Zelt", "Kaffee um Mitternacht").map { find(it).key })
+            Nav.addTo = Nav.set
+            shot(s, "15_auswahl")
+            Nav.addTo = null
+            Nav.set = null
             Nav.page = "bibliothek:Prime"
             shot(s, "10_prime")
             Nav.page = "bibliothek:Marvel"
@@ -137,6 +150,8 @@ class AnsichtTest {
         Nav.tab = "start"
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             shot(s, "7_start_quer")
+            rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performTouchInput { swipeUp() }
+            shot(s, "7b_start_quer_unten")
             Nav.page = "bibliothek:Disney"
             shot(s, "12_disney_quer")
             Nav.page = ""

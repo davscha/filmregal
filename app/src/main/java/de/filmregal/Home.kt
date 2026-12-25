@@ -67,6 +67,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -87,9 +90,17 @@ object Nav {
         if (titles.lastOrNull()?.key != t.key) titles.add(t)
     }
 
+    /** Offene Sammlung ([FilmSet.id]); liegt über den Seiten, aber unter den Titelseiten. */
+    var set by mutableStateOf<String?>(null)
+
+    /** Sammlung, für die gerade Titel ausgewählt werden. */
+    var addTo by mutableStateOf<String?>(null)
+
     fun openSearch() {
         tab = "suche"
         page = ""
+        set = null
+        addTo = null
         titles.clear()
     }
 
@@ -133,6 +144,19 @@ fun NewApp(d: Deps) {
             }
         }
         if (n > 0) loaded++
+
+        // Danach herausfinden, welche Filme zu einer Reihe gehören
+        val ids = titles.orEmpty().filter { !it.isShow }.mapNotNull { d.meta.peek(it)?.id }.filter { it != 0 && !d.meta.hasPart(it) }.distinct()
+        for ((i, batch) in ids.chunked(4).withIndex()) {
+            val ok = coroutineScope { batch.map { async { d.meta.loadPart(it) } }.awaitAll() }
+            if (ok.none { it }) break // kein Netz: beim nächsten Mal weiter
+            if (i % 15 == 14) loaded++
+        }
+        if (ids.isNotEmpty()) loaded++
+    }
+
+    val sets by produceState(emptyList<FilmSet>(), titles, loaded, MetaVersion.tick.intValue, UiRefresh.tick.intValue) {
+        value = withContext(Dispatchers.Default) { FilmSets.build(titles.orEmpty(), d.meta::peek, d.meta::peekPart, d.meta.setEdits()) }
     }
 
     val tabs = rememberSaveableStateHolder()
@@ -148,11 +172,11 @@ fun NewApp(d: Deps) {
         tabs.SaveableStateProvider(Nav.tab) {
             when (Nav.tab) {
                 "suche" -> FindScreen(d, titles.orEmpty(), loaded)
-                "mein" -> MineScreen(d, titles.orEmpty())
-                else -> StartScreen(d, titles, loaded)
+                "mein" -> MineScreen(d, titles.orEmpty(), sets)
+                else -> StartScreen(d, titles, loaded, sets)
             }
         }
-        if (Nav.page.isEmpty() && Nav.titles.isEmpty()) BottomPill(Modifier.align(Alignment.BottomCenter))
+        if (Nav.page.isEmpty() && Nav.set == null && Nav.titles.isEmpty()) BottomPill(Modifier.align(Alignment.BottomCenter))
 
         val shelf = Shelf.of(Nav.page)
         if (shelf != null) key(shelf.name) {
@@ -163,23 +187,27 @@ fun NewApp(d: Deps) {
                 val label = when (Nav.page) {
                     "meine" -> "Meine Liste"
                     "gesehen" -> "Gesehen"
+                    "sammlungen" -> "Sammlungen"
                     else -> null
                 }
                 PageBar(label.orEmpty()) { Nav.page = "" }
                 when (Nav.page) {
                     "einstellungen" -> SettingsScreen(d) { Nav.page = ""; Backup.auto(d) }
                     "listen" -> PlaylistsScreen(d)
+                    "sammlungen" -> SetsScreen(d, sets)
                     "meine" -> TitleGrid(d, rememberMine(d, titles.orEmpty()))
                     "gesehen" -> TitleGrid(d, remember(titles, UiRefresh.tick.intValue) { titles.orEmpty().filter { t -> t.queue.all { d.store.isWatched(it.path) } } })
                 }
             }
         }
 
+        Nav.set?.let { id -> key(id) { SetPage(d, id, sets.firstOrNull { it.id == id }, titles.orEmpty()) } }
+
         Nav.titles.lastOrNull()?.let { open ->
             // Nach einer Prüfung der Festplatte den aktuellen Stand der Serie zeigen
             val current = titles?.firstOrNull { it.key == open.key } ?: open
             BackHandler { Nav.titles.removeAt(Nav.titles.lastIndex) }
-            key(open.key) { TitlePage(d, current, titles.orEmpty(), loaded) }
+            key(open.key) { TitlePage(d, current, titles.orEmpty(), loaded, sets) }
         }
     }
 }
@@ -246,7 +274,7 @@ private val edge @Composable get() = if (wide) 16.dp else 12.dp
 private data class HomeData(val heroes: List<Title>, val resume: List<Resume>, val rows: List<HomeRow>)
 
 @Composable
-private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
+private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int, sets: List<FilmSet>) {
     val ctx = LocalContext.current
     var filter by rememberSaveable { mutableStateOf(Filter.ALL) }
     var category by rememberSaveable { mutableStateOf<String?>(null) }
@@ -286,6 +314,7 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
         else fresh.also { if (fits) chosen[filter] = it }
     }
 
+    val banners = remember(sets, filter) { FilmSets.forHome(sets, filter, LocalDate.now()) }
     val list = rememberLazyListState()
     val glow by animateFloatAsState(if (list.firstVisibleItemIndex <= 1) 1f else 0f, label = "Schimmer")
     if (category == null) Box(
@@ -321,6 +350,7 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
                 Chip("Kategorien", Icons.Filled.GridView, false) { choosing = true }
                 Chip("Filme", null, filter == Filter.FILMS) { filter = if (filter == Filter.FILMS) Filter.ALL else Filter.FILMS }
                 Chip("Serien", null, filter == Filter.SERIES) { filter = if (filter == Filter.SERIES) Filter.ALL else Filter.SERIES }
+                Chip("Sammlungen", null, false) { Nav.page = "sammlungen" }
             }
         }
         val h = data
@@ -343,7 +373,11 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
         if (heroes.isNotEmpty()) item(key = "hero") { HeroSlider(d, heroes) }
         if (h.resume.isNotEmpty()) item(key = "resume") { ResumeRow(d, h.resume) }
         if (Shelf.ON_HOME) item(key = "shelves") { ShelfTiles(d, titles) }
-        items(h.rows, key = { it.id }) { row -> PosterRow(d, row) }
+        // Nach der zweiten Reihe und dann nach jeder vierten ein Banner
+        h.rows.forEachIndexed { i, row ->
+            item(key = row.id) { PosterRow(d, row) }
+            if (i % 4 == 1) banners.getOrNull(i / 4)?.let { s -> item(key = "banner:${s.id}") { SetBanner(d, s) } }
+        }
     }
 
     if (choosing) CategoryPanel(d, titles.orEmpty(), filter, onPick = { category = it; choosing = false }) { choosing = false }
@@ -383,7 +417,7 @@ private fun HeroSlider(d: Deps, titles: List<Title>) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 delay(7_500)
-                if (Nav.titles.isEmpty() && Nav.page.isEmpty()) break
+                if (Nav.titles.isEmpty() && Nav.page.isEmpty() && Nav.set == null) break
             }
             pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(700))
         }
@@ -521,7 +555,7 @@ private fun RowTitle(text: String, onMore: (() -> Unit)? = null) {
 }
 
 /** Anteil an der Bildschirmbreite: quer gut 6 Poster nebeneinander, hoch gut 4, auf dem Handy 3. */
-private val posterWidth: Dp @Composable get() {
+val posterWidth: Dp @Composable get() {
     val c = LocalConfiguration.current
     val share = when {
         !wide -> 0.3f
@@ -566,16 +600,17 @@ private fun PosterRow(d: Deps, row: HomeRow) {
 }
 
 /** Ein Poster mit "Neu"-Schild. Antippen öffnet die Titelseite. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun Poster(d: Deps, t: Title, modifier: Modifier) {
+fun Poster(d: Deps, t: Title, modifier: Modifier, flag: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit = { Nav.open(t) }) {
     val meta = rememberMeta(d, t)
     Box(
-        modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(Panel).clickable(onClickLabel = meta.title) { Nav.open(t) },
+        modifier.aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).background(Panel).combinedClickable(onClickLabel = meta.title, onLongClick = onLong, onClick = onClick),
     ) {
         PosterImage(meta)
-        val flag = remember(t) { newFlag(t, System.currentTimeMillis()) }
-        if (flag != null) Text(
-            flag,
+        val sign = remember(t, flag) { if (flag) newFlag(t, System.currentTimeMillis()) else null }
+        if (sign != null) Text(
+            sign,
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -745,7 +780,7 @@ fun TitleGrid(d: Deps, list: List<Title>) {
 // ---------------------------------------------------------------- Mein Filmregal
 
 @Composable
-private fun MineScreen(d: Deps, titles: List<Title>) {
+private fun MineScreen(d: Deps, titles: List<Title>, sets: List<FilmSet>) {
     val tick = UiRefresh.tick.intValue
     val resume = remember(titles, tick) { Rows.resume(titles, d.store.history()) }
     val mine = rememberMine(d, titles)
@@ -764,6 +799,8 @@ private fun MineScreen(d: Deps, titles: List<Title>) {
         }
         item(key = "links") {
             Column(Modifier.padding(horizontal = edge, vertical = 24.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val shown = sets.count { !it.hidden }
+                Link(Icons.Filled.Collections, "Sammlungen", if (shown == 1) "1 Sammlung" else "$shown Sammlungen") { Nav.page = "sammlungen" }
                 Link(Icons.AutoMirrored.Filled.PlaylistPlay, "Wiedergabelisten", if (lists == 1) "1 Liste" else "$lists Listen") { Nav.page = "listen" }
                 Link(Icons.Filled.Check, "Gesehen", "Fertig geschaute Filme und Serien") { Nav.page = "gesehen" }
                 Link(Icons.Filled.Settings, "Einstellungen", "Festplatte, Poster, Backup") { Nav.page = "einstellungen" }

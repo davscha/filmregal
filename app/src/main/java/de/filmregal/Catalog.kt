@@ -108,8 +108,6 @@ object Rows {
         Triple("Große Gefühle", 18, 10749),
     )
 
-    private val christmas = Regex("(?i)weihnacht|christmas|santa|nikolaus|grinch|nussknacker|rentier")
-
     fun build(
         titles: List<Title>,
         meta: (Title) -> Meta?,
@@ -139,11 +137,6 @@ object Rows {
         fixed += row("treasure", "Schätze aus deinem Regal", pool.filter { it.key !in started })?.copy(big = true)
         fixed += row("mine", "Meine Liste", mine.filter { it.key in poolKeys }, keepOrder = true, min = 1)
         fixed += row("new", "Neu hinzugefügt", pool.filter { it.added > 0 }.sortedByDescending { it.added }, keepOrder = true, min = 1)
-        if (day.monthValue == 12 || day.dayOfYear <= 6) {
-            fixed += row("xmas", "Weihnachtszeit", pool.filter { t ->
-                christmas.containsMatchIn(listOfNotNull(t.name, m(t)?.title, m(t)?.overview).joinToString(" "))
-            })
-        }
 
         val rest = mutableListOf<() -> HomeRow?>()
         for (c in Category.all) rest += { row("cat:${c.label}", c.labelFor(filter), pool.filter { c.matches(m(it)) }) }

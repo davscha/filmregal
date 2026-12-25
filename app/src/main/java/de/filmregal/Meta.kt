@@ -28,6 +28,8 @@ data class CastMember(val id: Int, val name: String, val character: String, val 
 data class Credits(val cast: List<CastMember>, val directors: List<String>)
 data class Person(val id: Int, val name: String, val profile: String?, val knownFor: String?)
 
+private const val SET = "sammlung|"
+
 const val TMDB_PROFILE = "https://image.tmdb.org/t/p/w185"
 
 /** TMDB-Genre-IDs (Filme und Serien) auf Deutsch. */
@@ -288,6 +290,35 @@ class MetaRepo(private val db: Db, private val settings: Settings) {
             val best = all.firstOrNull { it.str("iso_639_1") == "de" } ?: all.firstOrNull()
             JSONObject().put("logo", best?.str("file_path").orEmpty())
         }?.optString("logo")?.ifEmpty { null }
+    }
+
+    // ---------- Sammlungen
+
+    /** Bekannte Filmreihe eines Films; null = keine oder noch nicht geladen ([hasPart]). */
+    fun peekPart(movieId: Int): Part? = cached("k|$movieId")?.takeIf { it.optInt("id") != 0 }?.let { Part(it.optInt("id"), it.optString("name")) }
+
+    fun hasPart(movieId: Int) = cached("k|$movieId") != null
+
+    /** Fragt nach, zu welcher Filmreihe ein Film gehört. Liefert false, wenn das gerade nicht geht. */
+    suspend fun loadPart(movieId: Int): Boolean = fetch("k|$movieId") { key ->
+        val c = get(key, "movie/$movieId", emptyMap()).optJSONObject("belongs_to_collection")
+        if (c == null) JSONObject() else JSONObject().put("id", c.optInt("id")).put("name", c.str("name"))
+    } != null
+
+    fun setEdits(): Map<String, SetEdit> = synchronized(overrides) {
+        overrides.filterKeys { it.startsWith(SET) }.entries.associate { it.key.removePrefix(SET) to SetEdit.from(it.value) }
+    }
+
+    fun setEdit(id: String): SetEdit = override(SET + id)?.let { SetEdit.from(it) } ?: SetEdit()
+
+    /** Änderungen an einer Sammlung merken; null = löschen bzw. zurück zur automatischen Fassung. */
+    fun saveSet(id: String, e: SetEdit?) {
+        val json = e?.takeIf { it != SetEdit() }?.toJson()
+        synchronized(overrides) {
+            if (json == null) overrides.remove(SET + id) else overrides[SET + id] = json
+            db.putJson("korrektur", SET + id, json)
+        }
+        UiRefresh.tick.intValue++
     }
 
     private fun cached(k: String): JSONObject? = synchronized(cache) { cache[k] }

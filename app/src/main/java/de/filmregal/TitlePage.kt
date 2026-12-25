@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,7 +53,7 @@ fun fmtDuration(ms: Long): String {
 
 /** Die Seite eines Films oder einer Serie. */
 @Composable
-fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
+fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int, sets: List<FilmSet>) {
     val ctx = LocalContext.current
     val meta = rememberMeta(d, t)
     val tick = UiRefresh.tick.intValue
@@ -68,8 +70,15 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
     val similar by produceState<List<Title>?>(null, titles, meta.id, meta.genres, loaded) {
         value = withContext(Dispatchers.Default) { Rows.similar(t, titles, d.meta::peek) }
     }
-    val tabs = listOfNotNull("Folgen".takeIf { t.isShow }, "Ähnliche Titel", "Besetzung")
-    var tab by rememberSaveable { mutableStateOf(tabs.first()) }
+    // Die Filmreihe zuerst, sonst eine eigene Sammlung mit diesem Titel
+    val set = remember(sets, t.key) {
+        sets.filter { s -> !s.hidden && s.titles.size > 1 && s.titles.any { it.key == t.key } }
+            .let { all -> all.firstOrNull { it.kind == FilmSet.Kind.SERIES } ?: all.firstOrNull { it.own } }
+    }
+    val tabs = listOfNotNull("Folgen".takeIf { t.isShow }, "Sammlung".takeIf { set != null }, "Ähnliche Titel", "Besetzung")
+    var chosen by rememberSaveable { mutableStateOf("") }
+    val tab = chosen.takeIf { it in tabs } ?: tabs.first()
+    var collecting by remember { mutableStateOf(false) }
     var more by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
@@ -140,11 +149,11 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
                     credits?.let { c ->
                         if (c.cast.isNotEmpty()) Text(
                             "Mit: " + c.cast.take(3).joinToString(", ") { it.name } + " … mehr",
-                            color = Soft, modifier = Modifier.padding(top = 10.dp).clickable { tab = "Besetzung" },
+                            color = Soft, modifier = Modifier.padding(top = 10.dp).clickable { chosen = "Besetzung" },
                         )
                         if (c.directors.isNotEmpty()) Text("Regie: " + c.directors.joinToString(", "), color = Soft, modifier = Modifier.padding(top = 2.dp))
                     }
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.padding(top = 14.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Action(if (mine) Icons.Filled.Check else Icons.Filled.Add, "Meine Liste", mine) {
                             d.store.toggleMine(t, meta.title)
                             UiRefresh.tick.intValue++
@@ -152,6 +161,7 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
                         Action(if (watched) Icons.Filled.CheckCircle else Icons.Filled.Visibility, "Gesehen", watched) { mark(t.queue, !watched) }
                         if (d.store.position(start.path) > 30_000) Action(Icons.Filled.Replay, "Von Anfang") { d.playFrom(ctx, t, start, fromStart = true) }
                         Action(Icons.AutoMirrored.Filled.PlaylistAdd, "Zur Liste") { add = (if (t.isShow) "Ganze Serie „${t.name}“" else "Film") to t.queue }
+                        Action(Icons.Filled.Collections, "Sammlung") { collecting = true }
                         Box {
                             Action(Icons.Filled.Edit, "Ändern") { menu = true }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -174,7 +184,7 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
                     Row(Modifier.padding(horizontal = 6.dp)) {
                         tabs.forEach { name ->
                             val on = name == tab
-                            Column(Modifier.width(IntrinsicSize.Max).clickable { tab = name }) {
+                            Column(Modifier.width(IntrinsicSize.Max).clickable { chosen = name }) {
                                 Box(Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(4.dp).background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent))
                                 Text(name, color = if (on) Color.White else Soft, fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 14.dp))
                             }
@@ -208,8 +218,14 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
                         }
                     }
                 }
-                "Ähnliche Titel" -> {
-                    val list = similar
+                "Sammlung", "Ähnliche Titel" -> {
+                    val list = if (tab == "Sammlung") set?.titles else similar
+                    if (tab == "Sammlung" && set != null) item(key = "sammlung") {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(set.name, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { Nav.titles.clear(); Nav.set = set.id }) { Text("Sammlung öffnen") }
+                        }
+                    }
                     if (list?.isEmpty() == true) item(key = "keine") { Text("In deiner Sammlung ist nichts Ähnliches.", color = Soft, modifier = Modifier.padding(16.dp)) }
                     val columns = if (ctx.resources.configuration.screenWidthDp >= 600) 4 else 3
                     items(list.orEmpty().chunked(columns), key = { it.first().key }) { line ->
@@ -246,6 +262,7 @@ fun TitlePage(d: Deps, t: Title, titles: List<Title>, loaded: Int) {
 
     if (picking) SeasonPicker(seasons.keys.sorted(), season, onPick = { season = it; picking = false }) { picking = false }
     actions?.let { e -> EpisodeActions(d, e, t.queue, onAdd = { label, v -> add = label to v }) { actions = null } }
+    if (collecting) AddToSetDialog(d, t, sets) { collecting = false }
     add?.let { (label, videos) -> AddToPlaylistDialog(d, label, videos) { add = null; UiRefresh.tick.intValue++ } }
 }
 

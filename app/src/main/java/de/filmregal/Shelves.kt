@@ -194,7 +194,7 @@ fun ShelfPage(d: Deps, s: Shelf, titles: List<Title>?, loaded: Int, onBack: () -
 
 private fun count(n: Int, one: String, many: String) = if (n == 0) null else "$n ${if (n == 1) one else many}"
 
-private fun LazyGridScope.line(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+fun LazyGridScope.line(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
 
 private fun LazyGridScope.section(d: Deps, label: String, list: List<Title>) {
     line("titel:$label") { Text(label, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
@@ -202,7 +202,7 @@ private fun LazyGridScope.section(d: Deps, label: String, list: List<Title>) {
 }
 
 /** Zieht das Kopfbild über den Rand des Rasters hinaus bis an den Bildschirmrand. */
-private fun Modifier.bleed(edge: androidx.compose.ui.unit.Dp) = layout { measurable, c ->
+fun Modifier.bleed(edge: androidx.compose.ui.unit.Dp) = layout { measurable, c ->
     val extra = edge.roundToPx() * 2
     val p = measurable.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
     layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }

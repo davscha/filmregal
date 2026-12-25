@@ -342,7 +342,7 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int) {
         }
         if (heroes.isNotEmpty()) item(key = "hero") { HeroSlider(d, heroes) }
         if (h.resume.isNotEmpty()) item(key = "resume") { ResumeRow(d, h.resume) }
-        item(key = "shelves") { ShelfTiles(d, titles) }
+        if (Shelf.ON_HOME) item(key = "shelves") { ShelfTiles(d, titles) }
         items(h.rows, key = { it.id }) { row -> PosterRow(d, row) }
     }
 

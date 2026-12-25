@@ -47,6 +47,9 @@ class Shelf(val name: String, val color: Color) {
     companion object {
         const val PREFIX = "bibliothek:"
 
+        /** Die Kacheln sind fertig, aber vorerst ausgeblendet: Sie lohnen sich erst mit mehr Titeln. */
+        const val ON_HOME = false
+
         val all = listOf(
             Shelf("Disney", Color(0xFF2743A6)),
             Shelf("Pixar", Color(0xFF2C8A8F)),

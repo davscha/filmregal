@@ -453,7 +453,7 @@ private fun Hero(d: Deps, t: Title) {
             .clickable(onClickLabel = meta.title) { Nav.open(t) },
     ) {
         WideBackdrop(meta.backdrop, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.7f), 0.5f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.6f), 0.45f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Night.copy(alpha = 0.75f))))
         Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 22.dp, vertical = 18.dp).widthIn(max = 420.dp)) {
             TitleLogo(d, t, meta)

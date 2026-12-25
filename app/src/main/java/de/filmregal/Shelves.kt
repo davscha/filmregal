@@ -140,7 +140,7 @@ fun ShelfPage(d: Deps, s: Shelf, titles: List<Title>?, loaded: Int, onBack: () -
                             TMDB_BACKDROP + d.meta.peek(t)?.backdrop, null, contentScale = ContentScale.Crop,
                             alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize(),
                         )
-                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to s.color.copy(alpha = 0.55f), 0.6f to Color.Transparent)))
+                        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.6f), 0.6f to Color.Transparent)))
                     }
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Night)))
                     Column(Modifier.align(Alignment.BottomStart).padding(horizontal = edge, vertical = 14.dp)) {

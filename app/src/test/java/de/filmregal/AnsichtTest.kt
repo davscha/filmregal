@@ -7,8 +7,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import coil.Coil
@@ -114,8 +113,8 @@ class AnsichtTest {
 
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             shot(s, "1_start")
-            rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performTouchInput { swipeUp() }
-            shot(s, "1b_start_unten")
+            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performScrollToNode(androidx.compose.ui.test.hasText("Weihnachten im Regal"))
+            shot(s, "1b_banner")
             Nav.page = "sammlungen"
             shot(s, "13_sammlungen")
             Nav.set = "reihe:102"
@@ -150,8 +149,8 @@ class AnsichtTest {
         Nav.tab = "start"
         ActivityScenario.launch(MainActivity::class.java).use { s ->
             shot(s, "7_start_quer")
-            rule.onNode(androidx.compose.ui.test.hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performTouchInput { swipeUp() }
-            shot(s, "7b_start_quer_unten")
+            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText("Weiterschauen"))).performScrollToNode(androidx.compose.ui.test.hasText("Weihnachten im Regal"))
+            shot(s, "7b_banner_quer")
             Nav.page = "bibliothek:Disney"
             shot(s, "12_disney_quer")
             Nav.page = ""

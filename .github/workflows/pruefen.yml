@@ -3,7 +3,7 @@ name: Prüfen
 # Baut die App und testet Datenbank und Backup gegen ein nachgebautes SMB1-NAS
 on:
   push:
-    branches: ["claude/**"]
+    branches: ["claude/**", main]
   workflow_dispatch:
 
 permissions:

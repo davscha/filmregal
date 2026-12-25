@@ -53,6 +53,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -331,7 +333,7 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int, sets: List<F
                 Modifier.fillMaxWidth().padding(start = edge, end = 8.dp, top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Filmregal", fontSize = 26.sp, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
+                Wordmark()
                 Spacer(Modifier.weight(1f))
                 if (Backup.running) {
                     Text(Backup.status.orEmpty().lines().last(), color = Soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 260.dp))
@@ -381,6 +383,20 @@ private fun StartScreen(d: Deps, titles: List<Title>?, loaded: Int, sets: List<F
 
     if (choosing) CategoryPanel(d, titles.orEmpty(), filter, onPick = { category = it; choosing = false }) { choosing = false }
 }
+
+private val Righteous = FontFamily(Font(R.font.righteous))
+
+/** Der Schriftzug oben links auf der Startseite. */
+@Composable
+private fun Wordmark() = Text(
+    buildAnnotatedString {
+        withStyle(SpanStyle(color = Color(0xFF2F8CFF))) { append("DISNEY") }
+        withStyle(SpanStyle(color = Color(0xFFEC2632))) { append("Prime") }
+    },
+    fontFamily = Righteous,
+    fontSize = if (wide) 36.sp else 28.sp,
+    maxLines = 1,
+)
 
 @Composable
 fun Chip(label: String, icon: ImageVector?, on: Boolean, onClick: () -> Unit) {

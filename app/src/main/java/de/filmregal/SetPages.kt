@@ -7,12 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -37,46 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 
-private val Soft = Color(0xFFB3B3B3)
-private val Panel = Color(0xFF1C1C1C)
-private val Wine = Color(0xFF4D0D18)
-
 private val wide @Composable get() = LocalConfiguration.current.screenWidthDp >= 600
-private val edge @Composable get() = if (wide) 16.dp else 12.dp
-
-/** Breites Banner auf der Startseite: links Name und Knopf, rechts die Poster. */
-@Composable
-fun SetBanner(d: Deps, s: FilmSet) {
-    val phone = !wide
-    @Composable
-    fun Head(modifier: Modifier) = Column(modifier) {
-        Text(s.name, color = Color.White, fontSize = if (phone) 26.sp else 32.sp, lineHeight = if (phone) 30.sp else 36.sp, fontWeight = FontWeight.Black, maxLines = 4, overflow = TextOverflow.Ellipsis)
-        Text(s.countText, color = Color.White.copy(alpha = 0.85f), fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp, bottom = 16.dp))
-        Button(
-            onClick = { Nav.set = s.id },
-            shape = RoundedCornerShape(5.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.2f), contentColor = Color.White),
-            modifier = Modifier.height(44.dp),
-        ) { Text("Alle ansehen", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
-    }
-
-    @Composable
-    fun Posters(modifier: Modifier, start: androidx.compose.ui.unit.Dp) = LazyRow(
-        modifier, contentPadding = PaddingValues(start = start, end = edge), horizontalArrangement = Arrangement.spacedBy(7.dp),
-    ) { items(s.titles, key = { it.key }) { t -> Poster(d, t, Modifier.width(posterWidth)) } }
-
-    Box(Modifier.padding(top = 30.dp, bottom = 6.dp).fillMaxWidth().background(Wine)) {
-        s.cover?.let { AsyncImage(TMDB_BACKDROP + it, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()) }
-        Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Wine.copy(alpha = 0.97f), 0.3f to Wine.copy(alpha = 0.88f), 1f to Wine.copy(alpha = 0.45f))))
-        if (phone) Column(Modifier.padding(vertical = 22.dp)) {
-            Head(Modifier.padding(horizontal = edge))
-            Posters(Modifier.padding(top = 18.dp).fillMaxWidth(), edge)
-        } else Row(Modifier.padding(vertical = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            Head(Modifier.width((LocalConfiguration.current.screenWidthDp * 0.32f).dp).padding(start = edge, end = 18.dp))
-            Posters(Modifier.weight(1f), 0.dp)
-        }
-    }
-}
+private val edge @Composable get() = if (wide) 24.dp else 12.dp
 
 /** Übersicht aller Sammlungen. */
 @Composable
@@ -94,7 +56,7 @@ fun SetsScreen(d: Deps, sets: List<FilmSet>) {
         item(key = "neu") {
             val shape = RoundedCornerShape(10.dp)
             Column(
-                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(Panel).border(1.dp, Color.White.copy(alpha = 0.18f), shape).clickable { naming = true },
+                Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(PlusTile).border(1.dp, Color.White.copy(alpha = 0.18f), shape).clickable { naming = true },
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Icon(Icons.Filled.Add, null, Modifier.size(34.dp), tint = Color.White)
@@ -110,7 +72,7 @@ fun SetsScreen(d: Deps, sets: List<FilmSet>) {
         line("titel:reihen") { SectionTitle("Filmreihen") }
         val series = sets.filter { it.kind == FilmSet.Kind.SERIES && !it.hidden }
         if (series.isEmpty()) line("leer") {
-            Text("Filmreihen erscheinen hier von selbst, sobald mindestens zwei Filme einer Reihe gefunden wurden. Beim ersten Mal dauert das ein paar Minuten.", color = Soft)
+            Text("Filmreihen erscheinen hier von selbst, sobald mindestens zwei Filme einer Reihe gefunden wurden. Beim ersten Mal dauert das ein paar Minuten.", color = PlusDim)
         }
         cards(series)
         if (hidden.isNotEmpty()) {
@@ -134,11 +96,11 @@ private fun SectionTitle(text: String) =
     Text(text, color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
 
 private fun LazyGridScope.cards(list: List<FilmSet>) = items(list, key = { it.id }) { s ->
-    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(Wine).clickable(onClickLabel = "${s.name} öffnen") { Nav.set = s.id }) {
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(PlusTile).clickable(onClickLabel = "${s.name} öffnen") { Nav.set = s.id }) {
         s.cover?.let { AsyncImage(TMDB_BACKDROP + it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.25f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.88f))))
         Column(Modifier.align(Alignment.BottomStart).padding(12.dp)) {
-            Text(s.name, color = Color.White, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(s.name, color = Color.White, fontSize = 19.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text("${s.titles.size} Titel", color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
         }
     }
@@ -176,27 +138,25 @@ fun SetPage(d: Deps, id: String, s: FilmSet?, titles: List<Title>) {
     val edge = edge
     fun edit(change: (SetEdit) -> SetEdit) = d.meta.saveSet(id, change(d.meta.setEdit(id)))
 
-    Box(Modifier.fillMaxSize().background(Night).clickable(enabled = false) {}) {
+    Box(Modifier.fillMaxSize().background(PlusBack).clickable(enabled = false) {}) {
         if (s != null) LazyVerticalGrid(
-            GridCells.Adaptive(gridPoster),
+            GridCells.Adaptive(if (wide) 160.dp else 100.dp),
             contentPadding = PaddingValues(bottom = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(horizontal = edge),
         ) {
             line("kopf") {
-                Box(Modifier.bleed(edge).height((screen.screenHeightDp * if (screen.screenWidthDp > screen.screenHeightDp) 0.5f else 0.34f).coerceIn(230f, 440f).dp).background(Wine)) {
+                Box(Modifier.bleed(edge).height((screen.screenHeightDp * if (screen.screenWidthDp > screen.screenHeightDp) 0.5f else 0.34f).coerceIn(230f, 440f).dp).background(PlusTile)) {
                     WideBackdrop(s.cover, Modifier.fillMaxSize())
-                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Night.copy(alpha = 0.7f), 0.65f to Color.Transparent)))
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to Night)))
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to PlusBack.copy(alpha = 0.7f), 0.65f to Color.Transparent)))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 1f to PlusBack)))
                     Column(Modifier.align(Alignment.BottomStart).padding(horizontal = edge, vertical = 12.dp)) {
-                        Text(s.name, color = Color.White, fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Black, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(s.name, color = Color.White, fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Text(s.countText, color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (s.titles.isNotEmpty()) Button(
                                 onClick = { d.playSet(ctx, s) },
-                                shape = RoundedCornerShape(5.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
                                 modifier = Modifier.height(44.dp),
                             ) {
                                 Icon(Icons.Filled.PlayArrow, null)
@@ -206,8 +166,7 @@ fun SetPage(d: Deps, id: String, s: FilmSet?, titles: List<Title>) {
                             Box {
                                 Button(
                                     onClick = { menu = true },
-                                    shape = RoundedCornerShape(5.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xB3505050), contentColor = Color.White),
+                                    colors = ButtonDefaults.buttonColors(containerColor = PlusTile, contentColor = Color.White),
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     modifier = Modifier.height(44.dp),
                                 ) {
@@ -234,12 +193,12 @@ fun SetPage(d: Deps, id: String, s: FilmSet?, titles: List<Title>) {
                     if (s.titles.isEmpty()) "Noch leer. Über „Bearbeiten“ fügst du Filme und Serien hinzu."
                     else if (s.own) "Lange auf ein Poster drücken, um es zu verschieben, zu entfernen oder als Titelbild zu nehmen."
                     else "Lange auf ein Poster drücken, um es zu entfernen oder als Titelbild zu nehmen.",
-                    color = Soft, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp),
+                    color = PlusDim, fontSize = 14.sp, modifier = Modifier.padding(vertical = 8.dp),
                 )
             }
             items(s.titles, key = { it.key }) { t ->
                 Box {
-                    Poster(d, t, Modifier.fillMaxWidth(), onLong = { picked = t })
+                    PlusCard(d, t, Modifier.fillMaxWidth(), onLong = { picked = t })
                     DropdownMenu(expanded = picked?.key == t.key, onDismissRequest = { picked = null }) {
                         @Composable fun entry(text: String, onClick: () -> Unit) = DropdownMenuItem(text = { Text(text) }, onClick = { picked = null; onClick() })
                         if (s.own) {
@@ -286,11 +245,11 @@ private fun PickTitles(d: Deps, s: FilmSet, titles: List<Title>, onToggle: (Titl
         d.meta.sorted(titles.filter { t -> q.isEmpty() || t.name.contains(q, true) || d.meta.peek(t)?.title?.contains(q, true) == true }, "name")
             .sortedBy { it.key !in first }
     }
-    Column(Modifier.fillMaxSize().background(Night).clickable(enabled = false) {}) {
+    Column(Modifier.fillMaxSize().background(PlusBack).clickable(enabled = false) {}) {
         Row(Modifier.fillMaxWidth().padding(start = edge, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(s.name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${inside.size} Titel ausgewählt", color = Soft, fontSize = 14.sp)
+                Text("${inside.size} Titel ausgewählt", color = PlusDim, fontSize = 14.sp)
             }
             Button(onClick = onDone) { Text("Fertig") }
         }
@@ -301,7 +260,7 @@ private fun PickTitles(d: Deps, s: FilmSet, titles: List<Title>, onToggle: (Titl
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Leeren") } },
             singleLine = true,
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFF3A3A3A), unfocusedContainerColor = Color(0xFF2B2B2B),
+                focusedContainerColor = PlusTile, unfocusedContainerColor = PlusTile,
                 focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
             ),
             modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
@@ -309,16 +268,16 @@ private fun PickTitles(d: Deps, s: FilmSet, titles: List<Title>, onToggle: (Titl
         LazyVerticalGrid(
             GridCells.Adaptive(if (wide) 142.dp else 100.dp),
             contentPadding = PaddingValues(start = edge, end = edge, bottom = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(found, key = { it.key }) { t ->
                 val on = t.key in inside
-                val shape = RoundedCornerShape(6.dp)
+                val shape = RoundedCornerShape(8.dp)
                 Box(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, shape) else Modifier) {
-                    Poster(d, t, Modifier.fillMaxWidth(), flag = false, onClick = { onToggle(t) })
+                    PlusCard(d, t, Modifier.fillMaxWidth(), flag = false, onClick = { onToggle(t) })
                     if (on) Icon(
-                        Icons.Filled.Check, "Ausgewählt", tint = Color.White,
+                        Icons.Filled.Check, "Ausgewählt", tint = PlusBack,
                         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(30.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(4.dp),
                     )
                 }
@@ -371,4 +330,77 @@ fun AddToSetDialog(d: Deps, t: Title, sets: List<FilmSet>, onClose: () -> Unit) 
         },
         dismissButton = { if (name.isNotBlank()) TextButton(onClick = onClose) { Text("Abbrechen") } },
     )
+}
+
+/** Knöpfe "Meine Liste" und "Sammlung" auf der Seite eines Titels. */
+@Composable
+fun TitleActions(d: Deps, t: Title, name: String, modifier: Modifier = Modifier) {
+    val tick = UiRefresh.tick.intValue
+    val mine = remember(t.key, tick) { t.key in d.store.myKeys() }
+    var collecting by remember { mutableStateOf(false) }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton(onClick = { d.store.toggleMine(t, name); UiRefresh.tick.intValue++ }) {
+            Icon(if (mine) Icons.Filled.Check else Icons.Filled.Add, if (mine) "Gemerkt" else null)
+            Spacer(Modifier.width(8.dp))
+            Text("Meine Liste")
+        }
+        OutlinedButton(onClick = { collecting = true }) {
+            Icon(Icons.Filled.Collections, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Sammlung")
+        }
+    }
+    if (collecting) AddToSetDialog(d, t, Nav.sets) { collecting = false }
+}
+
+/** Die gemerkten Filme und Serien. */
+@Composable
+fun MineScreen(d: Deps, titles: List<Title>) {
+    val ctx = LocalContext.current
+    val mine = rememberMine(d, titles)
+    Column(Modifier.fillMaxSize()) {
+        Header("Meine Liste")
+        if (mine.isEmpty()) CenterMessage("Noch nichts gemerkt.\nTippe bei einem Film oder einer Serie auf „Meine Liste“.")
+        else PosterGrid {
+            items(mine, key = { it.key }) { t ->
+                val remove = {
+                    d.store.toggleMine(t, t.name)
+                    UiRefresh.tick.intValue++
+                    Toast.makeText(ctx, "Aus „Meine Liste“ entfernt", Toast.LENGTH_SHORT).show()
+                }
+                t.movie?.let { MovieTile(d, it, onClick = { Nav.open(t) }, onLong = remove) }
+                t.show?.let { ShowTile(d, it, onClick = { Nav.open(t) }, onLong = remove) }
+            }
+        }
+    }
+}
+
+/** Eine Serie, geöffnet aus einer Sammlung, "Meine Liste" oder "Weiterschauen". */
+@Composable
+fun ShowPage(d: Deps, t: Title) {
+    val show = t.show ?: return
+    val meta = rememberMeta(d, t)
+    var season by rememberSaveable { mutableStateOf<Int?>(null) }
+    var add by remember { mutableStateOf<Pair<String, List<Video>>?>(null) }
+    BackHandler { Nav.show = null }
+    Column(Modifier.fillMaxSize().background(PlusBack).clickable(enabled = false) {}) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { Nav.show = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+            Text(
+                meta.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        ShowEpisodes(d, show, season, onSeason = { season = it }, onAdd = { label, videos -> add = label to videos })
+    }
+    add?.let { (label, videos) -> AddToPlaylistDialog(d, label, videos) { add = null } }
+}
+
+private fun LazyGridScope.line(key: String, content: @Composable () -> Unit) = item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
+
+/** Zieht das Kopfbild über den Rand des Rasters hinaus bis an den Bildschirmrand. */
+private fun Modifier.bleed(edge: androidx.compose.ui.unit.Dp) = layout { measurable, c ->
+    val extra = edge.roundToPx() * 2
+    val p = measurable.measure(c.copy(minWidth = c.maxWidth + extra, maxWidth = c.maxWidth + extra))
+    layout(c.maxWidth, p.height) { p.place(-extra / 2, 0) }
 }

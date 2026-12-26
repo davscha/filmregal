@@ -11,7 +11,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -90,21 +89,5 @@ class FilmSetsTest {
         assertTrue(MetaRepo(b, Settings(ctx)).setEdits().isEmpty())
         assertNull(ma.peekPart(5))
         assertFalse(ma.hasPart(5))
-    }
-
-    @Test
-    fun bannerJeNachTag() {
-        val own = (1..9).associate { "eigen:$it" to SetEdit(name = "S$it", add = listOf(t1.key, t2.key), created = it.toLong()) }
-        val sets = build(own) + FilmSet(FilmSets.CHRISTMAS, "Weihnachten im Regal", all, null, FilmSet.Kind.THEME) +
-            FilmSet("reihe:77", "Versteckt", all, null, FilmSet.Kind.SERIES, hidden = true)
-        val winter = LocalDate.of(2026, 12, 25)
-        val sommer = LocalDate.of(2026, 7, 1)
-        assertEquals(FilmSets.CHRISTMAS, FilmSets.forHome(sets, Filter.ALL, winter).first().id)
-        val heute = FilmSets.forHome(sets, Filter.ALL, sommer).map { it.id }
-        assertEquals(4, heute.size)
-        assertFalse(FilmSets.CHRISTMAS in heute || "reihe:77" in heute)
-        assertEquals(heute, FilmSets.forHome(sets, Filter.ALL, sommer).map { it.id })
-        assertTrue((1L..5L).any { FilmSets.forHome(sets, Filter.ALL, sommer.plusDays(it)).map { s -> s.id } != heute })
-        assertTrue(FilmSets.forHome(sets, Filter.SERIES, sommer).isEmpty())
     }
 }

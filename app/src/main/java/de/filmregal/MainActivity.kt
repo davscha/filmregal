@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
@@ -137,26 +138,14 @@ class MainActivity : ComponentActivity() {
         val d = Deps.get(this)
         @Suppress("DEPRECATION")
         run {
-            window.statusBarColor = android.graphics.Color.BLACK
-            window.navigationBarColor = android.graphics.Color.BLACK
+            window.statusBarColor = PlusBack.toArgb()
+            window.navigationBarColor = PlusBack.toArgb()
         }
         setContent {
-            if (Nav.classic) PlusTheme {
-                BarColor(PlusBack)
+            PlusTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(d) }
-            } else FilmregalTheme {
-                BarColor(Color.Black)
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { NewApp(d) }
             }
         }
-    }
-
-    /** Statusleiste und Navigationsleiste in der Farbe der Ansicht. */
-    @Suppress("DEPRECATION")
-    @Composable
-    private fun BarColor(color: Color) = LaunchedEffect(color) {
-        window.statusBarColor = color.toArgb()
-        window.navigationBarColor = color.toArgb()
     }
 
     override fun onResume() {
@@ -165,38 +154,6 @@ class MainActivity : ComponentActivity() {
         Backup.auto(Deps.get(this))
     }
 }
-
-/** Farben der App: Schwarz, neutrales Grau, Weiß und Rot. */
-val FilmregalColors = darkColorScheme(
-    primary = Color(0xFFE3202B),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFF7A1218),
-    onPrimaryContainer = Color.White,
-    secondary = Color(0xFFD0D0D0),
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFF3A3A3A),
-    onSecondaryContainer = Color.White,
-    tertiary = Color(0xFFD0D0D0),
-    onTertiary = Color.Black,
-    background = Color(0xFF0B0B0B),
-    onBackground = Color(0xFFF2F2F2),
-    surface = Color(0xFF181818),
-    onSurface = Color(0xFFF2F2F2),
-    surfaceVariant = Color(0xFF2B2B2B),
-    onSurfaceVariant = Color(0xFFB8B8B8),
-    surfaceTint = Color.Transparent,
-    surfaceContainerLowest = Color(0xFF0B0B0B),
-    surfaceContainerLow = Color(0xFF161616),
-    surfaceContainer = Color(0xFF202020),
-    surfaceContainerHigh = Color(0xFF262626),
-    surfaceContainerHighest = Color(0xFF303030),
-    outline = Color(0xFF7A7A7A),
-    outlineVariant = Color(0xFF3C3C3C),
-    error = Color(0xFFFF8A80),
-)
-
-@Composable
-fun FilmregalTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = FilmregalColors, content = content)
 
 fun Context.play(items: List<Item>, index: Int, fromStart: Boolean = false) {
     if (items.isEmpty()) return
@@ -251,27 +208,43 @@ fun App(d: Deps) {
             .onFailure { libError = it.message ?: it.javaClass.simpleName }
     }
 
+    val ctx = LocalContext.current
+    val titles = rememberCatalog(d)
+
     Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize()) {
         Sidebar(
             libs = libs,
             error = libError,
             screen = screen,
-            onSelect = { AppNav.screen = it },
-            onReload = { reload++ },
+            onSelect = { Nav.close(); AppNav.screen = it },
+            onReload = {
+                reload++
+                Backup.refresh(d) { Toast.makeText(ctx, it, Toast.LENGTH_SHORT).show() }
+            },
         )
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f).fillMaxHeight()) {
             when {
                 screen.startsWith("lib:") -> key(screen) { LibraryScreen(d, nas, screen.removePrefix("lib:")) }
                 screen == "playlists" -> PlaylistsScreen(d)
+                screen == "mine" -> MineScreen(d, titles)
+                screen == "sets" -> Column(Modifier.fillMaxSize()) {
+                    Header("Sammlungen")
+                    SetsScreen(d, Nav.sets)
+                }
                 screen == "search" -> SearchScreen(d)
                 screen == "settings" -> SettingsScreen(d) {
                     nas = d.settings.nas
                     reload++
                     AppNav.screen = "continue"
                 }
-                else -> ContinueScreen(d)
+                else -> ContinueScreen(d, titles)
+            }
+            Nav.set?.let { id -> key(id) { SetPage(d, id, Nav.sets.firstOrNull { it.id == id }, titles) } }
+            Nav.show?.let { open ->
+                // Nach einer Prüfung der Festplatte den aktuellen Stand der Serie zeigen
+                key(open.key) { ShowPage(d, titles.firstOrNull { it.key == open.key } ?: open) }
             }
         }
     }
@@ -302,7 +275,6 @@ fun Sidebar(
             color = Color.White,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
-        NavItem("Neue Ansicht", Icons.AutoMirrored.Filled.ArrowBack, false) { Nav.classic = false }
         NavItem("Weiterschauen", Icons.Filled.History, screen == "continue") { onSelect("continue") }
         NavItem("Suche", Icons.Filled.Search, screen == "search") { onSelect("search") }
 
@@ -326,6 +298,8 @@ fun Sidebar(
         }
 
         SectionLabel("Mehr")
+        NavItem("Meine Liste", Icons.Filled.Check, screen == "mine") { onSelect("mine") }
+        NavItem("Sammlungen", Icons.Filled.Collections, screen == "sets") { onSelect("sets") }
         NavItem("Wiedergabelisten", Icons.AutoMirrored.Filled.PlaylistPlay, screen == "playlists") { onSelect("playlists") }
         NavItem("Einstellungen", Icons.Filled.Settings, screen == "settings") { onSelect("settings") }
     }
@@ -790,6 +764,7 @@ fun ShowEpisodes(
                 )
             }
         }
+        item(key = "merken") { TitleActions(d, Title(null, s), showMeta.title) }
         item(key = "seasonbar") {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Die "Combobox": dunkler Kasten mit Staffel und Pfeil, ein Tipp öffnet die Auswahl
@@ -1365,6 +1340,8 @@ fun DetailScreen(d: Deps, target: DetailTarget) {
                     }
                 }
 
+                if (v is Movie) TitleActions(d, Title(v, null), info.title, Modifier.padding(top = 14.dp))
+
                 if (!info.hasInfo) {
                     FilledTonalButton(onClick = { editor = "search" }, modifier = Modifier.padding(top = 16.dp)) {
                         Icon(Icons.Filled.Search, null)
@@ -1484,7 +1461,7 @@ fun openPerson(p: Person) {
     AppNav.person = p
     AppNav.screen = "search"
     DetailNav.current = null
-    Nav.openSearch()
+    Nav.close()
 }
 
 @Composable
@@ -1958,45 +1935,39 @@ fun ImagePickerScreen(d: Deps, v: Video, which: String, onClose: () -> Unit) {
 
 // ---------------------------------------------------------------- Weiterschauen
 
+/** Angefangenes und bei Serien die nächste Folge. Antippen: Filme zeigen ihre Infoseite, Folgen spielen direkt weiter. */
 @Composable
-fun ContinueScreen(d: Deps) {
+fun ContinueScreen(d: Deps, titles: List<Title>) {
     val ctx = LocalContext.current
     val tick = UiRefresh.tick.intValue
-    var changed by remember { mutableIntStateOf(0) }
-    val recents = remember(tick, changed, LibraryVersion.tick.intValue) {
-        val list = d.store.recents()
-        val missing = d.libraries.missing(list.map { it.path })
-        list.filter { it.path !in missing }
-    }
+    val list = remember(titles, tick) { Rows.resume(titles, d.store.history()) }
 
     Column(Modifier.fillMaxSize()) {
         Header("Weiterschauen")
-        if (recents.isEmpty()) {
+        if (list.isEmpty()) {
             CenterMessage("Noch nichts angefangen.\nWähl links eine Bibliothek aus.")
         } else {
             PosterGrid {
-                items(recents, key = { it.path }) { item ->
-                    val remove = {
-                        d.store.removeRecent(item.path)
-                        changed++
-                        Toast.makeText(ctx, "Aus „Weiterschauen“ entfernt", Toast.LENGTH_SHORT).show()
-                    }
-                    when (val v = classify(item.path)) {
-                        is Movie -> MovieTile(d, v, onClick = { DetailNav.current = DetailTarget(v, listOf(v)) }, onLong = remove)
-                        is Episode -> {
-                            val meta by showMetaState(d, v.show, v.showYear)
-                            val (progress, watched) = progressOf(d, v.path)
-                            PosterTile(
-                                item.title, null, meta.poster?.let { TMDB_IMG + it },
-                                Icons.Filled.Tv, progress, watched,
-                                onClick = {
-                                    val queue = d.libraries.episodesOf(v)
-                                    ctx.play(queue.map { d.itemFor(it) }, queue.indexOfFirst { it.path == v.path }.coerceAtLeast(0))
-                                },
-                                onLong = remove,
-                            )
-                        }
-                    }
+                items(list, key = { it.title.key }) { r ->
+                    val v = r.video
+                    val meta = rememberMeta(d, r.title)
+                    val (progress, watched) = progressOf(d, v.path)
+                    PosterTile(
+                        meta.title,
+                        remember(r, progress) { resumeLabel(v, d.store.remaining(v.path)) },
+                        meta.poster?.let { TMDB_IMG + it },
+                        if (v is Movie) Icons.Filled.Movie else Icons.Filled.Tv, progress, watched,
+                        onClick = {
+                            val queue = r.title.queue
+                            if (v is Movie) Nav.open(r.title)
+                            else ctx.play(queue.map { d.itemFor(it) }, queue.indexOfFirst { it.path == v.path }.coerceAtLeast(0))
+                        },
+                        onLong = {
+                            d.store.removeRecent(v.path)
+                            UiRefresh.tick.intValue++
+                            Toast.makeText(ctx, "Aus „Weiterschauen“ entfernt", Toast.LENGTH_SHORT).show()
+                        },
+                    )
                 }
             }
         }

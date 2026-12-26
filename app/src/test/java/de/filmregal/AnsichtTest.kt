@@ -7,7 +7,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import coil.Coil
@@ -25,7 +24,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Öffnet die neuen Seiten mit erfundenen Titeln und legt Bilder davon in build/ansichten ab. */
+/** Öffnet die Seiten mit erfundenen Titeln und legt Bilder davon in build/ansichten ab. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w825dp-h1290dp-port-hdpi")
@@ -115,65 +114,41 @@ class AnsichtTest {
         fun find(n: String) = all.first { it.name == n }
         listOf("Winterlicht", "Das rote Zelt").filter { n -> all.any { it.name == n } }.forEach { d.store.toggleMine(find(it), it) }
 
+        val film = find("Sternenfänger").movie!!
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            shot(s, "1_start")
-            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(androidx.compose.ui.test.hasText("Weihnachten im Regal"))
-            shot(s, "1b_banner")
-            Nav.page = "sammlungen"
-            shot(s, "13_sammlungen")
+            shot(s, "1_weiterschauen")
+            AppNav.screen = "lib:Prime"
+            shot(s, "2_bibliothek")
+            DetailNav.current = DetailTarget(film, listOf(film))
+            shot(s, "3_film")
+            DetailNav.current = null
+            AppNav.screen = "mine"
+            shot(s, "4_meine_liste")
+            Nav.open(find("Der letzte Leuchtturm"))
+            shot(s, "5_serie")
+            Nav.close()
+            AppNav.screen = "sets"
+            shot(s, "6_sammlungen")
             Nav.set = "reihe:102"
-            shot(s, "14_reihe")
+            shot(s, "7_reihe")
             Nav.set = d.createSet("Kuscheliger Sonntag", listOf("Zwei Sommer", "Das rote Zelt", "Kaffee um Mitternacht").map { find(it).key })
             Nav.addTo = Nav.set
-            shot(s, "15_auswahl")
-            Nav.addTo = null
-            Nav.set = null
-            Nav.page = "bibliothek:Prime"
-            shot(s, "10_prime")
-            Nav.page = "bibliothek:Marvel"
-            shot(s, "11_marvel")
-            Nav.page = ""
-            Nav.open(find("Der letzte Leuchtturm"))
-            shot(s, "2_serie")
-            Nav.titles.clear()
-            Nav.open(find("Sternenfänger"))
-            shot(s, "3_film")
-            Nav.openSearch()
-            shot(s, "4_suche")
-            Nav.tab = "mein"
-            shot(s, "5_mein")
-            Nav.page = "einstellungen"
-            shot(s, "9_einstellungen")
-            Nav.page = ""
-            Nav.classic = true
-            AppNav.screen = "lib:Prime"
-            shot(s, "6_alt")
-            DetailNav.current = DetailTarget(find("Sternenfänger").movie!!, listOf(find("Sternenfänger").movie!!))
-            shot(s, "6b_alt_info")
-            DetailNav.current = null
+            shot(s, "8_auswahl")
+            Nav.close()
             AppNav.screen = "settings"
-            shot(s, "6c_alt_einstellungen")
-            Nav.classic = false
+            shot(s, "9_einstellungen")
         }
         RuntimeEnvironment.setQualifiers("w1290dp-h780dp-land-hdpi")
-        Nav.tab = "start"
+        AppNav.screen = "lib:Hulu"
         ActivityScenario.launch(MainActivity::class.java).use { s ->
-            shot(s, "7_start_quer")
-            rule.onNode(androidx.compose.ui.test.hasScrollToNodeAction() and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).performScrollToNode(androidx.compose.ui.test.hasText("Weihnachten im Regal"))
-            shot(s, "7b_banner_quer")
-            Nav.page = "bibliothek:Disney"
-            shot(s, "12_disney_quer")
-            Nav.set = "reihe:102"
-            shot(s, "16_reihe_quer")
-            Nav.set = null
-            Nav.page = ""
+            shot(s, "10_bibliothek_quer")
             Nav.open(find("Der letzte Leuchtturm"))
-            shot(s, "8_serie_quer")
-            Nav.titles.clear()
-            Nav.classic = true
-            AppNav.screen = "lib:Hulu"
-            shot(s, "17_alt_quer")
-            Nav.classic = false
+            shot(s, "11_serie_quer")
+            Nav.close()
+            AppNav.screen = "sets"
+            Nav.set = "reihe:102"
+            shot(s, "12_reihe_quer")
+            Nav.close()
         }
     }
 }

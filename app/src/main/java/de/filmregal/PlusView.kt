@@ -46,11 +46,11 @@ import java.time.LocalDate
 import kotlin.math.absoluteValue
 import kotlin.random.Random
 
-/** Das Aussehen der alten Ansicht: ruhiges Anthrazit mit Weiß. Die neue Ansicht behält [FilmregalTheme]. */
+/** Das Aussehen der App: ruhiges Anthrazit mit Weiß. */
 val PlusBack = Color(0xFF17161B)
-private val Tile = Color(0xFF2C2F38)
+val PlusTile = Color(0xFF2C2F38)
 private val Line = Color(0xFF3E3D42)
-private val Dim = Color(0xFFB9B9C0)
+val PlusDim = Color(0xFFB9B9C0)
 
 private val Cabin = FontFamily(
     Font(R.font.cabin_regular, FontWeight.Normal),
@@ -61,26 +61,26 @@ private val Cabin = FontFamily(
 private val PlusColors = darkColorScheme(
     primary = Color(0xFFF4F4F4),
     onPrimary = PlusBack,
-    primaryContainer = Tile,
+    primaryContainer = PlusTile,
     onPrimaryContainer = Color.White,
-    secondary = Dim,
+    secondary = PlusDim,
     onSecondary = PlusBack,
-    secondaryContainer = Tile,
+    secondaryContainer = PlusTile,
     onSecondaryContainer = Color.White,
-    tertiary = Dim,
+    tertiary = PlusDim,
     onTertiary = PlusBack,
     background = PlusBack,
     onBackground = Color(0xFFF4F4F4),
     surface = PlusBack,
     onSurface = Color(0xFFF4F4F4),
-    surfaceVariant = Tile,
-    onSurfaceVariant = Dim,
+    surfaceVariant = PlusTile,
+    onSurfaceVariant = PlusDim,
     surfaceTint = Color.Transparent,
     surfaceContainerLowest = PlusBack,
     surfaceContainerLow = Color(0xFF1D1D23),
     surfaceContainer = Color(0xFF24252D),
     surfaceContainerHigh = Color(0xFF282A32),
-    surfaceContainerHighest = Tile,
+    surfaceContainerHighest = PlusTile,
     outline = Color(0xFF5B5C66),
     outlineVariant = Line,
     error = Color(0xFFFF8A80),
@@ -124,7 +124,7 @@ fun plusRows(name: String, titles: List<Title>, meta: (Title) -> Meta?, day: Loc
     return rows
 }
 
-/** Startseite einer Bibliothek in der alten Ansicht: Slider und Reihen. */
+/** Startseite einer Bibliothek: Slider und Reihen. */
 @Composable
 fun PlusOverview(
     d: Deps,
@@ -138,7 +138,7 @@ fun PlusOverview(
 ) {
     val version = MetaVersion.tick.intValue
     val heroes = remember(titles, loaded, version) {
-        Rows.heroes(titles, d.meta::peek, Filter.ALL, { t -> t.queue.any { d.store.isWatched(it.path) } }, Nav.heroSeed)
+        Rows.heroes(titles, d.meta::peek, { t -> t.queue.any { d.store.isWatched(it.path) } }, Nav.heroSeed)
     }
     val rows = remember(titles, loaded, version) { plusRows(name, titles, d.meta::peek, LocalDate.now()) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -152,15 +152,15 @@ fun PlusOverview(
                     Text(row.label, fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     row.more?.let { mode ->
                         Row(Modifier.clip(CircleShape).clickable { onMode(mode) }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Alle anzeigen", color = Dim, fontSize = 15.sp)
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Dim)
+                            Text("Alle anzeigen", color = PlusDim, fontSize = 15.sp)
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = PlusDim)
                         }
                     }
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(row.titles, key = { it.key }) { t ->
                         val w = if (row.look == PlusRow.Look.POSTER) poster else poster * 1.7f
-                        PlusCard(d, t, w, row.look == PlusRow.Look.WIDE, { onOpen(t) }, { onLong(t) })
+                        PlusCard(d, t, Modifier.width(w), row.look == PlusRow.Look.WIDE, onLong = { onLong(t) }) { onOpen(t) }
                     }
                 }
             }
@@ -168,13 +168,14 @@ fun PlusOverview(
     }
 }
 
+/** Poster oder Hintergrundbild eines Titels. Antippen öffnet ihn. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PlusCard(d: Deps, t: Title, width: Dp, landscape: Boolean, onClick: () -> Unit, onLong: () -> Unit) {
+fun PlusCard(d: Deps, t: Title, modifier: Modifier, landscape: Boolean = false, flag: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit = { Nav.open(t) }) {
     val meta = rememberMeta(d, t)
     val shape = RoundedCornerShape(8.dp)
     Box(
-        Modifier.width(width).aspectRatio(if (landscape) 16f / 9f else 2f / 3f).clip(shape).background(Tile).border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+        modifier.aspectRatio(if (landscape) 16f / 9f else 2f / 3f).clip(shape).background(PlusTile).border(1.dp, Color.White.copy(alpha = 0.14f), shape)
             .combinedClickable(onClickLabel = meta.title, onClick = onClick, onLongClick = onLong),
     ) {
         val image = if (landscape) meta.backdrop?.let { TMDB_BACKDROP + it } else meta.poster?.let { TMDB_IMG + it }
@@ -187,9 +188,9 @@ private fun PlusCard(d: Deps, t: Title, width: Dp, landscape: Boolean, onClick: 
                 meta.title, color = Color.White, fontSize = 17.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
             )
-        } else remember(t) { newFlag(t, System.currentTimeMillis()) }?.let { flag ->
+        } else remember(t, flag) { if (flag) newFlag(t, System.currentTimeMillis()) else null }?.let { sign ->
             Text(
-                if (flag == "Neue Folgen") flag else "Neu", color = PlusBack, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold,
+                if (sign == "Neue Folgen") sign else "Neu", color = PlusBack, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFF4F4F4)).padding(horizontal = 7.dp, vertical = 3.dp),
             )
         }
@@ -212,7 +213,7 @@ private fun PlusSlider(d: Deps, titles: List<Title>, width: Dp, onOpen: (Title) 
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 delay(7_500)
-                if (DetailNav.current == null) break
+                if (DetailNav.current == null && Nav.set == null && Nav.show == null) break
             }
             pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(700))
         }
@@ -233,7 +234,7 @@ private fun PlusSlider(d: Deps, titles: List<Title>, width: Dp, onOpen: (Title) 
                         val away = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
                         scaleY = 1f - 0.13f * away
                     }
-                    .clip(shape).background(Tile).border(1.dp, Line, shape).clickable(onClickLabel = meta.title) { onOpen(t) },
+                    .clip(shape).background(PlusTile).border(1.dp, Line, shape).clickable(onClickLabel = meta.title) { onOpen(t) },
             ) {
                 WideBackdrop(meta.backdrop, Modifier.fillMaxSize(), PlusBack)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to PlusBack.copy(alpha = 0.8f))))

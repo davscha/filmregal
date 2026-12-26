@@ -171,7 +171,7 @@ class PlayerActivity : ComponentActivity() {
         root.addView(
             ComposeView(this).apply {
                 setContent {
-                    FilmregalTheme { PlayerUi() }
+                    PlusTheme { PlayerUi() }
                 }
             },
             FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT),

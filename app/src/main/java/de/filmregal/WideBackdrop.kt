@@ -13,10 +13,10 @@ import coil.compose.AsyncImage
 
 /**
  * Hintergrundbild für breite Flächen, ohne Köpfe abzuschneiden: Ist die Fläche deutlich breiter als das Bild
- * (16:9), steht es vollständig rechts und läuft links weich ins Schwarze aus. Dort ist Platz für den Titel.
+ * (16:9), steht es vollständig rechts und läuft links weich in den Hintergrund aus. Dort ist Platz für den Titel.
  */
 @Composable
-fun WideBackdrop(path: String?, modifier: Modifier = Modifier, fade: Color = Night) {
+fun WideBackdrop(path: String?, modifier: Modifier = Modifier, fade: Color = PlusBack) {
     if (path == null) return
     BoxWithConstraints(modifier) {
         val broad = maxWidth / maxHeight >= 2.1f

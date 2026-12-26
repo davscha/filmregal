@@ -2,8 +2,6 @@ package de.filmregal
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalDate
-import kotlin.random.Random
 
 /** Die Filmreihe, zu der ein Film laut TMDB gehört. */
 data class Part(val id: Int, val name: String)
@@ -102,16 +100,6 @@ object FilmSets {
         val xmas = titles.filter { t -> christmas.containsMatchIn(listOfNotNull(t.name, meta(t)?.title, meta(t)?.overview).joinToString(" ")) }
             .sortedByDescending { meta(it)?.rating ?: 0.0 }
         return own + listOfNotNull(make(CHRISTMAS, "Weihnachten im Regal", xmas, FilmSet.Kind.THEME)) + series
-    }
-
-    /** Banner für heute: zur Weihnachtszeit zuerst die passende Sammlung, sonst jeden Tag andere. */
-    fun forHome(sets: List<FilmSet>, filter: Filter, day: LocalDate, count: Int = 4): List<FilmSet> {
-        val season = day.monthValue == 12 || day.dayOfYear <= 6
-        val fits = sets.filter { !it.hidden && (it.id != CHRISTMAS || season) }
-            .map { s -> s.copy(titles = s.titles.filter { filter == Filter.ALL || it.isShow == (filter == Filter.SERIES) }) }
-            .filter { it.titles.size >= 2 }
-        fun lot(s: FilmSet) = Random(day.toEpochDay() * 31 xor s.id.hashCode().toLong()).nextInt()
-        return fits.sortedWith(compareBy<FilmSet> { it.id != CHRISTMAS }.thenBy { lot(it) }).take(count)
     }
 
     // ---------- Bearbeiten: liefert jeweils die neue Fassung

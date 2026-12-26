@@ -16,22 +16,6 @@ class RowsTest {
         val n = t.name.drop(1).toInt()
         t.key to Meta(t.name, "/p.jpg", "Text", "${1980 + n % 45}", n, "/b.jpg", 5 + n % 5.0, genres = listOf(listOf(28, 12, 35)[n % 3], listOf(35, 18)[n % 2]))
     }
-    private fun build(d: LocalDate, f: Filter = Filter.ALL) = Rows.build(filme + serie, { metas[it.key] }, f, d, watched = listOf(filme[3]), mine = listOf(filme[7]))
-
-    @Test
-    fun reihenWechselnTaeglichUndSindOrdnerfrei() {
-        assertEquals(build(day), build(day))
-        assertTrue(build(day) != build(day.plusDays(1)))
-        val rows = build(day)
-        assertEquals(listOf("treasure", "mine", "new"), rows.take(3).map { it.id })
-        assertTrue(rows[0].big && rows.any { !it.big } && rows.all { it.titles.size <= 20 })
-        assertEquals("F60", rows[2].titles.first().name)
-        assertTrue(rows.any { it.label.startsWith("Weil du") })
-        assertEquals(rows.size, rows.map { it.id }.toSet().size)
-        rows.forEach { r -> assertEquals(r.titles.size, r.titles.map { it.key }.toSet().size) }
-        assertTrue(build(day, Filter.SERIES).all { r -> r.titles.all { it.isShow } })
-    }
-
     @Test
     fun weiterschauenKenntDieNaechsteFolge() {
         fun p(changed: Long, seen: Boolean = false, recent: Boolean = false) = Progress("", 1, 2, seen, recent, changed)
@@ -45,38 +29,15 @@ class RowsTest {
         assertTrue(Rows.resume(alle, listOf(b to p(9), a to p(8, seen = true))).isEmpty())
         // Fertiger Film und gelöschte Datei erscheinen nicht
         assertTrue(Rows.resume(alle, listOf("Prime/F1.mp4" to p(9, seen = true), "Prime/weg.mp4" to p(8, recent = true))).isEmpty())
-        assertEquals(b, Rows.startVideo(serie, listOf(a to p(1, seen = true))).path)
-    }
-
-    @Test
-    fun schaetzeSindNieGestartet() {
-        val started = filme.take(30).mapTo(HashSet()) { it.key }
-        val row = Rows.build(filme, { metas[it.key] }, Filter.ALL, day, started = started).first { it.id == "treasure" }
-        assertTrue(row.titles.none { it.key in started })
     }
 
     @Test
     fun sliderZeigtUngeseheneZuerst() {
         val seen = filme.take(55).mapTo(HashSet()) { it.key }
-        val h = Rows.heroes(filme, { metas[it.key] }, Filter.ALL, { it.key in seen }, 7L)
+        val h = Rows.heroes(filme, { metas[it.key] }, { it.key in seen }, 7L)
         assertEquals(8, h.map { it.key }.toSet().size)
         assertTrue(h.take(5).none { it.key in seen })
-        assertTrue(Rows.heroes(filme, { metas[it.key] }, Filter.SERIES, { false }, 7L).isEmpty())
-    }
-
-    @Test
-    fun kachelnGehoerenZumOrdner() {
-        fun film(path: String) = Title(Movie(path, "X", null), null)
-        fun regal(path: String, root: String = "") = Shelf.all.filter { it.contains(film(path), root) }.map { it.name }
-        assertEquals(listOf("Prime"), regal("Prime/Filme/Drama/X.mp4"))
-        assertEquals(listOf("Star Wars"), regal("star-wars/X.mp4"))
-        assertEquals(listOf("Disney"), regal("davscha78/Platte/disney/Filme/X.mp4", "davscha78/Platte"))
-        // Ein Unterordner oder Titel mit dem Namen zählt nicht
-        assertTrue(regal("HBO Max/Marvel/X.mp4").isEmpty())
-        assertTrue(regal("Marvel.mp4").isEmpty())
-        assertEquals(listOf("Hulu"), Shelf.all.filter { it.contains(serie, "") }.map { it.name })
-        assertEquals("Pixar", Shelf.of("bibliothek:Pixar")?.name)
-        assertNull(Shelf.of("einstellungen"))
+        assertTrue(Rows.heroes(listOf(serie), { metas[it.key] }, { false }, 7L).isEmpty())
     }
 
     @Test
@@ -96,7 +57,7 @@ class RowsTest {
     }
 
     @Test
-    fun reihenDerAltenAnsicht() {
+    fun reihenEinerBibliothek() {
         val rows = plusRows("Marvel", filme + serie, { metas[it.key] }, day)
         assertEquals(listOf("Marvel Highlights", "Neu hinzugefügt", "Serien", "Filme"), rows.take(4).map { it.label })
         assertEquals("serien", rows[2].more)

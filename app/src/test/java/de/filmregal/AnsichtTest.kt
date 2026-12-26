@@ -146,7 +146,13 @@ class AnsichtTest {
             shot(s, "9_einstellungen")
             Nav.page = ""
             Nav.classic = true
+            AppNav.screen = "lib:Prime"
             shot(s, "6_alt")
+            DetailNav.current = DetailTarget(find("Sternenfänger").movie!!, listOf(find("Sternenfänger").movie!!))
+            shot(s, "6b_alt_info")
+            DetailNav.current = null
+            AppNav.screen = "settings"
+            shot(s, "6c_alt_einstellungen")
             Nav.classic = false
         }
         RuntimeEnvironment.setQualifiers("w1290dp-h780dp-land-hdpi")
@@ -163,6 +169,11 @@ class AnsichtTest {
             Nav.page = ""
             Nav.open(find("Der letzte Leuchtturm"))
             shot(s, "8_serie_quer")
+            Nav.titles.clear()
+            Nav.classic = true
+            AppNav.screen = "lib:Hulu"
+            shot(s, "17_alt_quer")
+            Nav.classic = false
         }
     }
 }

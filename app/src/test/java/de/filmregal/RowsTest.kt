@@ -94,4 +94,16 @@ class RowsTest {
         assertEquals("Neu hinzugefügt", newFlag(Title(Movie("a", "a", null, now), null), now))
         assertEquals("Neue Folgen", newFlag(Title(null, Show("S", null, listOf(folge(1, 1).copy(added = alt), folge(1, 2).copy(added = now)))), now))
     }
+
+    @Test
+    fun reihenDerAltenAnsicht() {
+        val rows = plusRows("Marvel", filme + serie, { metas[it.key] }, day)
+        assertEquals(listOf("Marvel Highlights", "Neu hinzugefügt", "Serien", "Filme"), rows.take(4).map { it.label })
+        assertEquals("serien", rows[2].more)
+        assertTrue(rows[2].titles.all { it.isShow } && rows[3].titles.none { it.isShow })
+        assertEquals("F60", rows[1].titles.first().name)
+        assertEquals(rows.size, rows.map { it.label }.toSet().size)
+        assertEquals(rows, plusRows("Marvel", filme + serie, { metas[it.key] }, day))
+        assertTrue(plusRows("Leer", emptyList(), { null }, day).isEmpty())
+    }
 }

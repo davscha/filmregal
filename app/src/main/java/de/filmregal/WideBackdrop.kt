@@ -16,11 +16,11 @@ import coil.compose.AsyncImage
  * (16:9), steht es vollständig rechts und läuft links weich ins Schwarze aus. Dort ist Platz für den Titel.
  */
 @Composable
-fun WideBackdrop(path: String?, modifier: Modifier = Modifier) {
+fun WideBackdrop(path: String?, modifier: Modifier = Modifier, fade: Color = Night) {
     if (path == null) return
     BoxWithConstraints(modifier) {
         val broad = maxWidth / maxHeight >= 2.1f
-        if (broad) Box(Modifier.fillMaxSize().background(Night))
+        if (broad) Box(Modifier.fillMaxSize().background(fade))
         Box(if (broad) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(maxHeight * 16f / 9f) else Modifier.fillMaxSize()) {
             // Passt es nicht ganz, wird eher unten als oben abgeschnitten
             AsyncImage(TMDB_BACKDROP + path, null, contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.8f), modifier = Modifier.fillMaxSize())
@@ -28,8 +28,8 @@ fun WideBackdrop(path: String?, modifier: Modifier = Modifier) {
             if (broad) Box(
                 Modifier.fillMaxSize().background(
                     Brush.horizontalGradient(
-                        0f to Night, 0.03f to Night, 0.12f to Night.copy(alpha = 0.8f), 0.24f to Night.copy(alpha = 0.4f),
-                        0.36f to Night.copy(alpha = 0.12f), 0.48f to Color.Transparent,
+                        0f to fade, 0.03f to fade, 0.12f to fade.copy(alpha = 0.8f), 0.24f to fade.copy(alpha = 0.4f),
+                        0.36f to fade.copy(alpha = 0.12f), 0.48f to Color.Transparent,
                     )
                 )
             )

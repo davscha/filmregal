@@ -110,6 +110,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -139,10 +140,22 @@ class MainActivity : ComponentActivity() {
             window.navigationBarColor = android.graphics.Color.BLACK
         }
         setContent {
-            FilmregalTheme {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { if (Nav.classic) App(d) else NewApp(d) }
+            if (Nav.classic) PlusTheme {
+                BarColor(PlusBack)
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { App(d) }
+            } else FilmregalTheme {
+                BarColor(Color.Black)
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { NewApp(d) }
             }
         }
+    }
+
+    /** Statusleiste und Navigationsleiste in der Farbe der Ansicht. */
+    @Suppress("DEPRECATION")
+    @Composable
+    private fun BarColor(color: Color) = LaunchedEffect(color) {
+        window.statusBarColor = color.toArgb()
+        window.navigationBarColor = color.toArgb()
     }
 
     override fun onResume() {
@@ -217,7 +230,12 @@ fun App(d: Deps) {
     var nas by remember { mutableStateOf(d.settings.nas) }
     if (AppNav.screen.isEmpty()) AppNav.screen = if (nas.isComplete) "continue" else "settings"
     val screen = AppNav.screen
-    var libs by remember { mutableStateOf<List<Entry>>(emptyList()) }
+    // Sofort die bekannten Ordner zeigen, auch wenn die Festplatte noch schläft
+    var libs by remember {
+        mutableStateOf(
+            d.db.libraryRoots().filter { !d.libraries.load(it)?.videos.isNullOrEmpty() }.map { Entry(it.substringAfterLast('/'), it, true) }
+        )
+    }
     var libError by remember { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
 
@@ -241,6 +259,7 @@ fun App(d: Deps) {
             onSelect = { AppNav.screen = it },
             onReload = { reload++ },
         )
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f).fillMaxHeight()) {
             when {
                 screen.startsWith("lib:") -> key(screen) { LibraryScreen(d, nas, screen.removePrefix("lib:")) }
@@ -279,7 +298,7 @@ fun Sidebar(
             "Filmregal",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            color = Color.White,
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
         )
         NavItem("Neue Ansicht", Icons.AutoMirrored.Filled.ArrowBack, false) { Nav.classic = false }
@@ -316,7 +335,7 @@ fun SectionLabel(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 6.dp),
     )
 }
@@ -416,9 +435,11 @@ fun LibraryScreen(d: Deps, nas: NasConfig, root: String) {
         prefetched++
     }
 
-    val effectiveMode = mode.ifEmpty {
-        if (lib != null && lib.movies.isEmpty() && lib.shows.isNotEmpty()) "serien" else "filme"
-    }
+    // "start" = Slider und Reihen, sonst alle Filme bzw. Serien im Raster
+    val effectiveMode = mode.ifEmpty { "start" }
+    val overview = rememberLazyListState()
+    val titles = remember(lib) { lib?.titles().orEmpty() }
+    BackHandler(enabled = openShow == null && effectiveMode != "start") { mode = "start" }
     val version = MetaVersion.tick.intValue
     val movies = remember(lib, sort, genre, prefetched, version) {
         lib?.let { arrangeMovies(d, it.movies, sort, genre) }.orEmpty()
@@ -453,12 +474,15 @@ fun LibraryScreen(d: Deps, nas: NasConfig, root: String) {
             }
             Text(
                 title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (show == null && lib != null) {
+                ModeButton("Start", effectiveMode == "start") { mode = "start" }
+                Spacer(Modifier.width(8.dp))
                 ModeButton("Filme (${lib.movies.size})", effectiveMode == "filme") { mode = "filme" }
                 Spacer(Modifier.width(8.dp))
                 ModeButton("Serien (${lib.shows.size})", effectiveMode == "serien") { mode = "serien" }
@@ -468,7 +492,7 @@ fun LibraryScreen(d: Deps, nas: NasConfig, root: String) {
                 Icon(Icons.Filled.Refresh, "Neu durchsuchen")
             }
         }
-        if (show == null && lib != null) {
+        if (show == null && lib != null && effectiveMode != "start") {
             Row(
                 Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -521,6 +545,17 @@ fun LibraryScreen(d: Deps, nas: NasConfig, root: String) {
                 onSeason = { openSeason = it },
                 onAdd = { label, videos -> addTarget = label to videos },
             )
+            effectiveMode == "start" ->
+                if (titles.isEmpty()) CenterMessage("In diesem Ordner sind noch keine Filme oder Serien.")
+                else PlusOverview(
+                    d, root.substringAfterLast('/').replaceFirstChar { it.uppercase() }, titles, prefetched, overview,
+                    onOpen = { t ->
+                        t.movie?.let { DetailNav.current = DetailTarget(it, listOf(it)) }
+                        t.show?.let { openShow = it.name; openSeason = null }
+                    },
+                    onLong = { t -> addTarget = (if (t.isShow) "Ganze Serie „${t.name}“" else "Film") to t.queue },
+                    onMode = { mode = it },
+                )
             effectiveMode == "serien" ->
                 if (lib.shows.isEmpty()) {
                     CenterMessage("Keine Serien gefunden.\nFolgen werden an S01E01 im Dateinamen erkannt.")
@@ -1231,12 +1266,12 @@ fun DetailScreen(d: Deps, target: DetailTarget) {
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color(0x660B0B0B), Color(0xF20B0B0B)))
+                Brush.verticalGradient(listOf(MaterialTheme.colorScheme.background.copy(alpha = 0.4f), MaterialTheme.colorScheme.background.copy(alpha = 0.95f)))
             )
         )
         Box(
             Modifier.fillMaxSize().background(
-                Brush.horizontalGradient(listOf(Color(0xE60B0B0B), Color(0x330B0B0B)))
+                Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.background.copy(alpha = 0.9f), MaterialTheme.colorScheme.background.copy(alpha = 0.2f)))
             )
         )
 

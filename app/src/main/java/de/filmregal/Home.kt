@@ -490,7 +490,7 @@ private fun Hero(d: Deps, t: Title) {
 
 /** Schriftzug des Titels; ohne Schriftzug oder wenn er auf Dunkel nicht lesbar wäre, einfach der Name. */
 @Composable
-private fun TitleLogo(d: Deps, t: Title, meta: Meta) {
+fun TitleLogo(d: Deps, t: Title, meta: Meta) {
     val ctx = LocalContext.current
     val path by produceState<String?>(null, meta.id) { value = d.meta.logo(t.kind, meta.id) }
     var failed by remember(path) { mutableStateOf(false) }
